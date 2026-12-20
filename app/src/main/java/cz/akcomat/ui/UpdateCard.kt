@@ -44,7 +44,7 @@ fun UpdatePanel(i: Updater.Info) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text("Nová verze aplikace: ${i.versionName}", fontWeight = FontWeight.Bold)
+            Text("Nová verze aplikace: ${i.versionName.removePrefix("Akčomat ").trim()}", fontWeight = FontWeight.Bold)
             if (i.notes.isNotBlank()) Text(i.notes, style = MaterialTheme.typography.bodySmall)
             Button(enabled = progress == null, modifier = Modifier.padding(top = 8.dp), onClick = {
                 scope.launch {

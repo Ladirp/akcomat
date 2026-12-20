@@ -89,7 +89,7 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Verze ${Updater.installedName(ctx)}", modifier = Modifier.weight(1f))
+                    Text("Akčomat ver.${Updater.installedName(ctx)}", modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = {
                         scope.launch {
                             checkMsg = "Hledám…"

@@ -17,11 +17,16 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      VERSION_CODE: ${{ github.run_number }}
-      VERSION_NAME: 1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Číslo verze (ver.0.N, N = počet změn v main)
+        run: |
+          n=$(git rev-list --count HEAD)
+          echo "VERSION_CODE=$n" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=0.$n" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -62,6 +67,6 @@ jobs:
         run: |
           msg=$(git log -1 --pretty=%s)
           gh release delete "Latest&Greatest" --cleanup-tag -y --repo "$GITHUB_REPOSITORY" || true
-          printf 'Verze %s\n%s\n\nversionCode: %s\n' "$VERSION_NAME" "$msg" "$VERSION_CODE" > notes.txt
+          printf 'ver.%s\n%s\n\nversionCode: %s\n' "$VERSION_NAME" "$msg" "$VERSION_CODE" > notes.txt
           gh release create "Latest&Greatest" Akcomat.apk --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Akčomat $VERSION_NAME" --notes-file notes.txt --latest
+            --target "$GITHUB_SHA" --title "Akčomat ver.$VERSION_NAME" --notes-file notes.txt --latest

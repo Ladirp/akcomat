@@ -7,7 +7,7 @@ plugins {
 
 // Verzi dodává GitHub Actions (číslo běhu); lokálně 1 / "1.0-dev".
 val ciVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-val ciVersionName = System.getenv("VERSION_NAME") ?: "1.0-dev"
+val ciVersionName = System.getenv("VERSION_NAME") ?: "0.0-dev"
 
 android {
     namespace = "cz.akcomat"

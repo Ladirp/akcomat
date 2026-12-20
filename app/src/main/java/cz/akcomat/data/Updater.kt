@@ -50,7 +50,7 @@ object Updater {
             val assets = j.getJSONArray("assets")
             val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
                 .firstOrNull { it.getString("name").endsWith(".apk") } ?: return@runCatching null
-            Info(code, j.optString("name"), apk.getString("browser_download_url"), body.substringAfter("\n").trim())
+            Info(code, j.optString("name"), apk.getString("browser_download_url"), body.lines().drop(1).filterNot { it.startsWith("versionCode:") }.joinToString("\n").trim())
         }.getOrNull()?.takeIf { it.versionCode > installedCode(ctx) }
     }
 
