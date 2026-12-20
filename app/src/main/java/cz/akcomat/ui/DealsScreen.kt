@@ -1,5 +1,6 @@
 package cz.akcomat.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,34 +11,39 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,18 +53,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import cz.akcomat.data.Deal
 import cz.akcomat.data.kc
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
     val deals by vm.deals.collectAsStateWithLifecycle()
@@ -68,129 +72,200 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
     val last by vm.lastRefresh.collectAsStateWithLifecycle()
     val loc by vm.localityName.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<Deal?>(null) }
-    var sortMenu by remember { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
 
-    Column(modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Column {
-                    Text("Akce z letáků")
-                    Text(
-                        loc.substringBefore(',') + " · " + (if (last > 0) "aktualizováno " + ago(last) else "zatím nestaženo"),
-                        style = MaterialTheme.typography.bodySmall
-                    )
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            ScreenTitle("Akce z letáků") {
+                FilledTonalIconButton(onClick = { vm.doRefresh() }, enabled = !r.running) { Icon(Icons.Filled.Refresh, "Obnovit") }
+            }
+            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.LocationOn, null, tint = cs.primary, modifier = Modifier.size(16.dp))
+                Text(" " + loc.substringBefore(','), style = MaterialTheme.typography.labelLarge)
+                Text("  ·  " + (if (last > 0) "aktualizováno " + ago(last) else "zatím nestaženo"),
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+        }
+        item { UpdateCard() }
+        stickyHeader {
+            Column(Modifier.fillMaxWidth().background(cs.background).padding(top = 6.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextField(
+                    value = f.query, onValueChange = { vm.setFilters(f.copy(query = it)) },
+                    placeholder = { Text("Hledat máslo, kávu, kuřecí…") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    trailingIcon = { if (f.query.isNotEmpty()) IconButton(onClick = { vm.setFilters(f.copy(query = "")) }) { Icon(Icons.Filled.Clear, "Smazat") } },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = cs.surfaceContainerHigh, unfocusedContainerColor = cs.surfaceContainerHigh,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                )
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(MAIN_SHOPS.toList()) { s ->
+                        val sel = s in f.shops
+                        FilterChip(
+                            selected = sel,
+                            onClick = { vm.setFilters(f.copy(shops = if (sel) f.shops - s else f.shops + s)) },
+                            label = { Text(s.removeSuffix(" Market")) },
+                            leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(shopColor(s))) },
+                            shape = RoundedCornerShape(50),
+                            colors = chipColors(),
+                        )
+                    }
+                    item {
+                        FilterChip(selected = f.otherShops, onClick = { vm.setFilters(f.copy(otherShops = !f.otherShops)) },
+                            label = { Text("Další obchody") }, shape = RoundedCornerShape(50), colors = chipColors())
+                    }
                 }
-            },
-            actions = {
-                IconButton(onClick = { vm.doRefresh() }, enabled = !r.running) { Icon(Icons.Filled.Refresh, "Obnovit") }
-            }
-        )
-        UpdateCard()
-        if (r.running) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Text("Stahuji akce… ${r.done}/${r.total} kategorií", style = MaterialTheme.typography.bodySmall)
-                if (r.total > 0) LinearProgressIndicator(progress = { r.done / r.total.toFloat() }, modifier = Modifier.fillMaxWidth())
-                else LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        }
-        r.error?.let {
-            Text("Některé akce se nepodařilo stáhnout:\n$it", color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        }
-        OutlinedTextField(
-            value = f.query, onValueChange = { vm.setFilters(f.copy(query = it)) },
-            placeholder = { Text("Hledat (máslo, káva, kuřecí…)") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { if (f.query.isNotEmpty()) IconButton(onClick = { vm.setFilters(f.copy(query = "")) }) { Icon(Icons.Filled.Clear, "Smazat") } },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-        )
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(MAIN_SHOPS.toList()) { s ->
-                FilterChip(selected = s in f.shops, onClick = {
-                    vm.setFilters(f.copy(shops = if (s in f.shops) f.shops - s else f.shops + s))
-                }, label = { Text(s.removeSuffix(" Market")) })
-            }
-            item {
-                FilterChip(selected = f.otherShops, onClick = { vm.setFilters(f.copy(otherShops = !f.otherShops)) },
-                    label = { Text("Další obchody") })
-            }
-        }
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            item {
-                FilterChip(selected = f.onlyHabits, onClick = { vm.setFilters(f.copy(onlyHabits = !f.onlyHabits)) },
-                    leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.size(16.dp)) }, label = { Text("Co kupujeme") })
-            }
-            item { FilterChip(selected = f.category == null, onClick = { vm.setFilters(f.copy(category = null)) }, label = { Text("Vše") }) }
-            items(cats) { c ->
-                FilterChip(selected = f.category == c, onClick = { vm.setFilters(f.copy(category = if (f.category == c) null else c)) }, label = { Text(c) })
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${deals.size} akcí", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            Box {
-                TextButton(onClick = { sortMenu = true }) { Text("Řadit: ${f.sort.label}") }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    Sort.entries.forEach { s ->
-                        DropdownMenuItem(text = { Text(s.label) }, onClick = { vm.setFilters(f.copy(sort = s)); sortMenu = false })
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(selected = f.onlyHabits, onClick = { vm.setFilters(f.copy(onlyHabits = !f.onlyHabits)) },
+                            leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.size(16.dp), tint = LocalExtra.current.star) },
+                            label = { Text("Co kupujeme") }, shape = RoundedCornerShape(50), colors = chipColors())
+                    }
+                    item {
+                        FilterChip(selected = f.category == null, onClick = { vm.setFilters(f.copy(category = null)) },
+                            label = { Text("Vše") }, shape = RoundedCornerShape(50), colors = chipColors())
+                    }
+                    items(cats) { c ->
+                        FilterChip(selected = f.category == c, onClick = { vm.setFilters(f.copy(category = if (f.category == c) null else c)) },
+                            label = { Text(c) }, shape = RoundedCornerShape(50), colors = chipColors())
                     }
                 }
             }
         }
-        if (deals.isEmpty() && !r.running) {
-            Text(
-                if (f.query.isNotBlank() || f.onlyHabits || f.category != null) "Nic neodpovídá výběru."
-                else "Zatím žádné akce. Klepni na obnovit vpravo nahoře.",
-                modifier = Modifier.padding(24.dp)
-            )
+        if (r.running) item {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CardShape).background(cs.primaryContainer).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    if (r.total > 0) "Stahuji akce… ${r.done} z ${r.total} kategorií" else "Připojuji se…",
+                    style = MaterialTheme.typography.labelLarge, color = cs.onPrimaryContainer
+                )
+                if (r.total > 0) LinearProgressIndicator(progress = { r.done / r.total.toFloat() }, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)))
+                else LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)))
+            }
         }
-        LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(deals, key = { it.deal.id }) { d -> DealCard(d, onOpen = { detail = d.deal }, onAdd = { vm.add(d.deal) }) }
+        r.error?.let { err ->
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CardShape).background(cs.errorContainer).padding(14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(Icons.Filled.Warning, null, tint = cs.onErrorContainer, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Některé akce se nepodařilo stáhnout", style = MaterialTheme.typography.labelLarge, color = cs.onErrorContainer)
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
+                    }
+                }
+            }
+        }
+        item { ResultsBar(deals.size, f, vm) }
+        if (deals.isEmpty()) {
+            if (r.running) items(5) { Box(Modifier.padding(horizontal = 16.dp)) { SkeletonCard() } }
+            else item {
+                if (f.query.isNotBlank() || f.onlyHabits || f.category != null)
+                    EmptyState(Icons.Filled.Search, "Nic nenalezeno", "Zkus jiné slovo nebo zruš některý filtr.")
+                else EmptyState(Icons.Filled.Refresh, "Zatím žádné akce", "Klepni na tlačítko obnovit vpravo nahoře a stáhnu aktuální letáky.")
+            }
+        }
+        items(deals, key = { it.deal.id }) { d ->
+            Box(Modifier.padding(horizontal = 16.dp).animateItem()) {
+                DealCard(d, onOpen = { detail = d.deal }, onAdd = { vm.add(d.deal) })
+            }
         }
     }
     detail?.let { DealDetailSheet(vm, it) { detail = null } }
 }
 
 @Composable
-fun ShopBadge(shop: String) {
-    Text(
-        shop.removeSuffix(" Market"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(shopColor(shop)).padding(horizontal = 6.dp, vertical = 1.dp)
-    )
+private fun ResultsBar(count: Int, f: Filters, vm: MainViewModel) {
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(akciText(count), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Box {
+            Row(Modifier.clip(RoundedCornerShape(50)).clickable { menu = true }.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(f.sort.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                Sort.entries.forEach { s ->
+                    DropdownMenuItem(text = { Text(s.label) }, onClick = { vm.setFilters(f.copy(sort = s)); menu = false },
+                        trailingIcon = { if (s == f.sort) Icon(Icons.Filled.Check, null) })
+                }
+            }
+        }
+    }
 }
+
+private fun akciText(n: Int) = when {
+    n == 1 -> "1 akce"
+    n in 2..4 -> "$n akce"
+    else -> "$n akcí"
+}
+
+@Composable
+private fun chipColors() = FilterChipDefaults.filterChipColors(
+    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+)
 
 @Composable
 fun DealCard(d: DealUi, onOpen: () -> Unit, onAdd: () -> Unit) {
     val deal = d.deal
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-                if (deal.imageUrl != null) AsyncImage(model = deal.imageUrl, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(56.dp))
+    val cs = MaterialTheme.colorScheme
+    val x = LocalExtra.current
+    Row(
+        Modifier.fillMaxWidth().clip(CardShape).background(cs.surfaceContainerLow).clickable(onClick = onOpen).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ProductImage(deal.imageUrl, 76.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShopBadge(deal.shop)
+                if (deal.validityText.isNotBlank()) {
+                    Text("  " + deal.validityText, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (d.habit) Icon(Icons.Filled.Star, "Kupujeme často", tint = Color(0xFFF9A825), modifier = Modifier.size(16.dp).padding(end = 2.dp))
-                    Text(deal.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Text(listOf(deal.amount, deal.unitPrice).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ShopBadge(deal.shop)
-                    Text(deal.validityText, style = MaterialTheme.typography.bodySmall)
-                }
-                if (deal.club.isNotBlank()) Text(deal.club, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
-                if (d.cheapest) Text("Nejlevnější z vybraných obchodů", style = MaterialTheme.typography.labelSmall, color = Color(0xFF2E7D32))
-                else if (d.others > 0) Text("V akci i v dalších ${d.others} obch.", style = MaterialTheme.typography.labelSmall)
+            Text(deal.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val sub = listOf(deal.amount, deal.unitPrice).filter { it.isNotBlank() }.joinToString("  ·  ")
+            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val tags = d.habit || d.cheapest || d.others > 0 || deal.club.isNotBlank()
+            if (tags) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+                if (d.habit) Tag("Kupujeme", x.star, Icons.Filled.Star)
+                if (d.cheapest) Tag("Nejlevnější", x.saving)
+                else if (d.others > 0) Tag("+${d.others} obch.", cs.onSurfaceVariant)
+                if (deal.club.isNotBlank()) Tag("s kartou", cs.tertiary)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(kc(deal.price), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                deal.originalPrice?.let { Text(kc(it), style = MaterialTheme.typography.bodySmall, textDecoration = TextDecoration.LineThrough) }
-                deal.discountPct?.let {
-                    Text("–$it %", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFD32F2F)).padding(horizontal = 4.dp))
-                }
-                FilledTonalIconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
-                    Icon(if (d.inBasket) Icons.Filled.Check else Icons.Filled.Add, "Do košíku")
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            deal.discountPct?.let { DiscountPill(it) }
+            Text(kc(deal.price), fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = cs.onSurface)
+            deal.originalPrice?.let {
+                Text(kc(it), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
+            }
+            Spacer(Modifier.height(2.dp))
+            run {
+                if (d.inBasket) {
+                    FilledTonalIconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Check, "V košíku – přidat další kus", Modifier.size(20.dp)) }
+                } else {
+                    FilledIconButton(onClick = onAdd, modifier = Modifier.size(36.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = cs.primary, contentColor = cs.onPrimary)) {
+                        Icon(Icons.Filled.Add, "Do košíku", Modifier.size(20.dp))
+                    }
                 }
             }
         }

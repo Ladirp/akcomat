@@ -40,7 +40,8 @@ fun UpdatePanel(i: Updater.Info) {
     var progress by remember { mutableStateOf<Int?>(null) }
     var file by remember { mutableStateOf<File?>(null) }
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = CardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
     ) {
         Column(Modifier.padding(16.dp)) {
