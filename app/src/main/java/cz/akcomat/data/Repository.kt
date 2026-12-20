@@ -1,0 +1,126 @@
+package cz.akcomat.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.Flow
+import java.util.concurrent.ConcurrentHashMap
+
+/** Zvyk: co se kupuje a jak často (učí se z odškrtnutých nákupů). */
+data class Habit(
+    val groupKey: String,
+    val name: String,
+    val count: Int,
+    val lastDate: Long,
+    /** Průměrný odstup nákupů ve dnech (null = koupeno jen jednou). */
+    val intervalDays: Double?,
+    val avgPrice: Double?,
+) {
+    val daysSinceLast: Long get() = (System.currentTimeMillis() - lastDate) / 86_400_000L
+    /** Blíží se čas dalšího nákupu (uplynulo aspoň 80 % obvyklého odstupu). */
+    val due: Boolean get() = intervalDays != null && daysSinceLast >= intervalDays * 0.8
+}
+
+class Repository(ctx: Context) {
+    private val db = AppDb.get(ctx)
+    private val kupi = KupiClient()
+    private val rohlik = RohlikClient()
+    private val statsCache = ConcurrentHashMap<String, PriceStats>()
+
+    val deals: Flow<List<Deal>> = db.deals().all()
+    val basket: Flow<List<BasketItem>> = db.basket().all()
+    val purchases: Flow<List<Purchase>> = db.purchases().all()
+    val lastRefresh: Flow<String?> = db.meta().observe("lastRefresh")
+    val localityName: Flow<String?> = db.meta().observe("localityName")
+
+    suspend fun locality(): Locality {
+        val m = db.meta()
+        val id = m.get("localityId") ?: return Locality.MOHELNICE
+        return Locality(m.get("localityName") ?: "?", id, m.get("subLocalityId") ?: "")
+    }
+
+    suspend fun setLocality(l: Locality) {
+        val m = db.meta()
+        m.put(Meta("localityId", l.localityId))
+        m.put(Meta("subLocalityId", l.subLocalityId))
+        m.put(Meta("localityName", l.name))
+        statsCache.clear()
+    }
+
+    suspend fun searchLocality(q: String) = kupi.searchLocality(q)
+
+    suspend fun hasDeals() = db.deals().count() > 0
+
+    suspend fun lastRefreshMs(): Long = db.meta().get("lastRefresh")?.toLongOrNull() ?: 0L
+
+    /** Stáhne čerstvé akce. Vrací text chyby, nebo null když vše proběhlo. */
+    suspend fun refresh(progress: (Int, Int) -> Unit): String? {
+        val errors = ArrayList<String>()
+        val loc = locality()
+        val k = runCatching { kupi.fetchAll(loc, progress) }
+        k.getOrNull()?.takeIf { it.isNotEmpty() }?.let { db.deals().replaceSource("kupi|", it) }
+            ?: errors.add("Kupi.cz (Lidl, Kaufland, Penny): " + (k.exceptionOrNull()?.message ?: "žádná data"))
+        val r = runCatching { rohlik.fetchDeals() }
+        r.getOrNull()?.takeIf { it.isNotEmpty() }?.let { db.deals().replaceSource("rohlik|", it) }
+            ?: errors.add("Rohlík: " + (r.exceptionOrNull()?.message ?: "žádná data"))
+        if (k.getOrNull().isNullOrEmpty().not() || r.getOrNull().isNullOrEmpty().not()) {
+            db.meta().put(Meta("lastRefresh", System.currentTimeMillis().toString()))
+        }
+        return errors.takeIf { it.isNotEmpty() }?.joinToString("\n")
+    }
+
+    suspend fun othersInGroup(d: Deal): List<Deal> = db.deals().byGroup(d.groupId).filter { it.id != d.id }
+
+    suspend fun verdict(d: Deal): Verdict {
+        val pid = d.productId ?: return VerdictEngine.evaluate(d, null)
+        val key = "$pid|${d.graphKey}"
+        val stats = statsCache[key] ?: kupi.priceStats(pid, d.graphKey, locality())
+            ?.also { statsCache[key] = it }
+        return VerdictEngine.evaluate(d, stats)
+    }
+
+    // ---- Košík ----
+
+    suspend fun addToBasket(d: Deal) {
+        val existing = db.basket().byDeal(d.id)
+        if (existing != null) db.basket().update(existing.copy(qty = existing.qty + 1, checked = false))
+        else db.basket().insert(
+            BasketItem(dealId = d.id, groupKey = d.groupId, name = d.name, amount = d.amount, shop = d.shop, price = d.price, validTo = d.validTo)
+        )
+    }
+
+    suspend fun addManual(name: String, shop: String) {
+        if (name.isBlank()) return
+        db.basket().insert(BasketItem(dealId = null, groupKey = "name-" + normalize(name), name = name.trim(), amount = "", shop = shop, price = null, validTo = null))
+    }
+
+    suspend fun updateItem(i: BasketItem) = db.basket().update(i)
+    suspend fun deleteItem(i: BasketItem) = db.basket().delete(i.id)
+
+    /** Odškrtnuté položky se zapíšou do historie nákupů a z košíku zmizí. Vrací počet. */
+    suspend fun finishShopping(): Int {
+        val done = db.basket().checked()
+        if (done.isEmpty()) return 0
+        val now = System.currentTimeMillis()
+        db.purchases().insertAll(done.map { Purchase(groupKey = it.groupKey, name = it.name, shop = it.shop, price = it.price, qty = it.qty, date = now) })
+        db.basket().deleteChecked()
+        return done.size
+    }
+
+    suspend fun deletePurchase(p: Purchase) = db.purchases().delete(p.id)
+
+    companion object {
+        fun habits(purchases: List<Purchase>): List<Habit> = purchases.groupBy { it.groupKey }.map { (key, list) ->
+            // Více nákupů v jednom dni = jeden nákup.
+            val days = list.map { it.date / 86_400_000L }.distinct().sorted()
+            val interval = if (days.size >= 2) (days.last() - days.first()).toDouble() / (days.size - 1) else null
+            val prices = list.mapNotNull { it.price }
+            Habit(
+                groupKey = key,
+                name = list.maxBy { it.date }.name,
+                count = days.size,
+                lastDate = list.maxOf { it.date },
+                intervalDays = interval?.takeIf { it > 0 },
+                avgPrice = if (prices.isNotEmpty()) prices.average() else null,
+            )
+        }.sortedWith(compareByDescending<Habit> { it.due }.thenByDescending { it.count })
+    }
+}

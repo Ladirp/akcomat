@@ -1,0 +1,67 @@
+name: Sestavení a vydání APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Volitelný vlastní podpisový klíč ze secrets
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_B64" ]; then
+            echo "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Sestavit APK
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk Akcomat.apk
+          ls -la Akcomat.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Akcomat-${{ env.VERSION_NAME }}
+          path: Akcomat.apk
+
+      - name: Vydat jako „Latest&Greatest“
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          msg=$(git log -1 --pretty=%s)
+          gh release delete "Latest&Greatest" --cleanup-tag -y --repo "$GITHUB_REPOSITORY" || true
+          printf 'Verze %s\n%s\n\nversionCode: %s\n' "$VERSION_NAME" "$msg" "$VERSION_CODE" > notes.txt
+          gh release create "Latest&Greatest" Akcomat.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Akčomat $VERSION_NAME" --notes-file notes.txt --latest

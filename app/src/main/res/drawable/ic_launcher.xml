@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikona: bílý nákupní košík se štítkem slevy na zelené. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#2E7D32" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M28,34h8l7,30h30l6,-22h-38l-2,-8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M46,74m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M70,74m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#FFD54F" android:pathData="M66,22l16,0l0,16l-16,0z" />
+    <path android:fillColor="#2E7D32" android:pathData="M69,35l10,-10l1.5,1.5l-10,10z" />
+    <path android:fillColor="#2E7D32" android:pathData="M70.5,27.5m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+    <path android:fillColor="#2E7D32" android:pathData="M77.5,32.5m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+</vector>
