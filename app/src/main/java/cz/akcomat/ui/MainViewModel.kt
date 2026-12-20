@@ -104,7 +104,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .toList()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val syncStatus = repo.sync.status
+    val householdId = repo.sync.householdId
+    val syncAvailable get() = repo.sync.available
+
+    fun createHousehold(onLink: (String?) -> Unit) = viewModelScope.launch { onLink(repo.sync.create()) }
+    fun joinHousehold(link: String, done: (Boolean) -> Unit) = viewModelScope.launch { done(repo.sync.join(link)) }
+    fun leaveHousehold() = viewModelScope.launch { repo.sync.leave() }
+    fun inviteLink(): String? = householdId.value?.let { repo.sync.joinLink(it) }
+
     init {
+        viewModelScope.launch { repo.sync.init() }
         viewModelScope.launch {
             val stale = System.currentTimeMillis() - repo.lastRefreshMs() > 6 * 3600_000L
             if (!repo.hasDeals() || stale) doRefresh()

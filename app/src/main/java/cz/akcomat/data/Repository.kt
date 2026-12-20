@@ -21,6 +21,7 @@ data class Habit(
 
 class Repository(ctx: Context) {
     private val db = AppDb.get(ctx)
+    val sync = HouseholdSync(ctx.applicationContext, db)
     private val kupi = KupiClient()
     private val rohlik = RohlikClient()
     private val statsCache = ConcurrentHashMap<String, PriceStats>()
@@ -81,31 +82,35 @@ class Repository(ctx: Context) {
 
     suspend fun addToBasket(d: Deal) {
         val existing = db.basket().byDeal(d.id)
-        if (existing != null) db.basket().update(existing.copy(qty = existing.qty + 1, checked = false))
-        else db.basket().insert(
-            BasketItem(dealId = d.id, groupKey = d.groupId, name = d.name, amount = d.amount, shop = d.shop, price = d.price, validTo = d.validTo)
-        )
+        val item = existing?.copy(qty = existing.qty + 1, checked = false)
+            ?: BasketItem(dealId = d.id, groupKey = d.groupId, name = d.name, amount = d.amount, shop = d.shop, price = d.price, validTo = d.validTo)
+        db.basket().insert(item)
+        sync.put(item)
     }
 
     suspend fun addManual(name: String, shop: String) {
         if (name.isBlank()) return
-        db.basket().insert(BasketItem(dealId = null, groupKey = "name-" + normalize(name), name = name.trim(), amount = "", shop = shop, price = null, validTo = null))
+        val item = BasketItem(dealId = null, groupKey = "name-" + normalize(name), name = name.trim(), amount = "", shop = shop, price = null, validTo = null)
+        db.basket().insert(item)
+        sync.put(item)
     }
 
-    suspend fun updateItem(i: BasketItem) = db.basket().update(i)
-    suspend fun deleteItem(i: BasketItem) = db.basket().delete(i.id)
+    suspend fun updateItem(i: BasketItem) { db.basket().update(i); sync.put(i) }
+    suspend fun deleteItem(i: BasketItem) { db.basket().delete(i.uid); sync.remove(i.uid) }
 
     /** Odškrtnuté položky se zapíšou do historie nákupů a z košíku zmizí. Vrací počet. */
     suspend fun finishShopping(): Int {
         val done = db.basket().checked()
         if (done.isEmpty()) return 0
         val now = System.currentTimeMillis()
-        db.purchases().insertAll(done.map { Purchase(groupKey = it.groupKey, name = it.name, shop = it.shop, price = it.price, qty = it.qty, date = now) })
+        val list = done.map { Purchase(groupKey = it.groupKey, name = it.name, shop = it.shop, price = it.price, qty = it.qty, date = now) }
+        db.purchases().insertAll(list)
         db.basket().deleteChecked()
+        sync.putPurchases(list, done.map { it.uid })
         return done.size
     }
 
-    suspend fun deletePurchase(p: Purchase) = db.purchases().delete(p.id)
+    suspend fun deletePurchase(p: Purchase) { db.purchases().delete(p.uid); sync.removePurchase(p.uid) }
 
     companion object {
         fun habits(purchases: List<Purchase>): List<Habit> = purchases.groupBy { it.groupKey }.map { (key, list) ->

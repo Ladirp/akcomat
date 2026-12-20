@@ -44,7 +44,7 @@ data class Deal(
 /** Položka v košíku (nákupním seznamu). */
 @Entity(tableName = "basket")
 data class BasketItem(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey val uid: String = java.util.UUID.randomUUID().toString(),
     val dealId: String?,
     val groupKey: String,
     val name: String,
@@ -60,7 +60,7 @@ data class BasketItem(
 /** Záznam o nákupu – z toho se aplikace učí, co a jak často se kupuje. */
 @Entity(tableName = "purchases", indices = [Index("groupKey")])
 data class Purchase(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey val uid: String = java.util.UUID.randomUUID().toString(),
     val groupKey: String,
     val name: String,
     val shop: String,
@@ -101,14 +101,26 @@ interface BasketDao {
     @Query("SELECT * FROM basket ORDER BY shop, checked, addedAt")
     fun all(): Flow<List<BasketItem>>
 
-    @Insert
-    suspend fun insert(i: BasketItem): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(i: BasketItem)
 
     @Update
     suspend fun update(i: BasketItem)
 
-    @Query("DELETE FROM basket WHERE id = :id")
-    suspend fun delete(id: Long)
+    @Query("DELETE FROM basket WHERE uid = :uid")
+    suspend fun delete(uid: String)
+
+    @Query("SELECT * FROM basket")
+    suspend fun snapshot(): List<BasketItem>
+
+    @Query("DELETE FROM basket")
+    suspend fun clear()
+
+    @Transaction
+    suspend fun replaceAll(items: List<BasketItem>) {
+        clear()
+        items.forEach { insert(it) }
+    }
 
     @Query("SELECT * FROM basket WHERE checked = 1")
     suspend fun checked(): List<BasketItem>
@@ -125,11 +137,23 @@ interface PurchaseDao {
     @Query("SELECT * FROM purchases ORDER BY date DESC")
     fun all(): Flow<List<Purchase>>
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(p: List<Purchase>)
 
-    @Query("DELETE FROM purchases WHERE id = :id")
-    suspend fun delete(id: Long)
+    @Query("DELETE FROM purchases WHERE uid = :uid")
+    suspend fun delete(uid: String)
+
+    @Query("SELECT * FROM purchases")
+    suspend fun snapshot(): List<Purchase>
+
+    @Query("DELETE FROM purchases")
+    suspend fun clear()
+
+    @Transaction
+    suspend fun replaceAll(p: List<Purchase>) {
+        clear()
+        insertAll(p)
+    }
 }
 
 @Dao
@@ -144,7 +168,7 @@ interface MetaDao {
     suspend fun put(m: Meta)
 }
 
-@Database(entities = [Deal::class, BasketItem::class, Purchase::class, Meta::class], version = 1, exportSchema = false)
+@Database(entities = [Deal::class, BasketItem::class, Purchase::class, Meta::class], version = 2, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun deals(): DealDao
     abstract fun basket(): BasketDao

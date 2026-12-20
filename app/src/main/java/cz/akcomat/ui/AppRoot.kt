@@ -27,6 +27,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val basket by vm.basket.collectAsStateWithLifecycle()
     val open = basket.count { !it.checked }
+    val pending by cz.akcomat.PendingJoin.link.collectAsStateWithLifecycle()
+    pending?.let { link -> JoinDialog(vm, initial = link) { cz.akcomat.PendingJoin.link.value = null; tab = 1 } }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {

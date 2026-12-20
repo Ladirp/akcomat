@@ -83,6 +83,7 @@ fun BasketScreen(vm: MainViewModel, modifier: Modifier) {
                     }) { Icon(Icons.Filled.Share, "Sdílet seznam") }
                 }
             }
+            item { HouseholdCard(vm) }
             if (items.isNotEmpty()) item {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CardShape).background(cs.primaryContainer).padding(18.dp),

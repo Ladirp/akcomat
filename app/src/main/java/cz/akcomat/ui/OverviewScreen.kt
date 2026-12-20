@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Star
@@ -69,6 +70,8 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
     var checkMsg by remember { mutableStateOf<String?>(null) }
     var update by remember { mutableStateOf<Updater.Info?>(null) }
     val scope = rememberCoroutineScope()
+    val household by vm.householdId.collectAsStateWithLifecycle()
+    var leaveDialog by remember { mutableStateOf(false) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { ScreenTitle("Přehled", "Co kupujeme a nastavení") }
@@ -90,6 +93,10 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
         item {
             Column(Modifier.fillMaxWidth().clip(CardShape).background(cs.surfaceContainerLow)) {
                 SettingRow(Icons.Filled.LocationOn, "Lokalita pro akce", loc) { locDialog = true }
+                if (household != null) {
+                    HorizontalDivider(Modifier.padding(start = 60.dp), color = cs.outlineVariant)
+                    SettingRow(Icons.Filled.Person, "Společný košík", "Jsi připojen/a · klepnutím opustíš") { leaveDialog = true }
+                }
                 HorizontalDivider(Modifier.padding(start = 60.dp), color = cs.outlineVariant)
                 SettingRow(Icons.Filled.Send, "Pozvat", "Poslat aplikaci dalšímu členovi domácnosti") {
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -112,6 +119,13 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
         }
     }
     if (locDialog) LocalityDialog(vm) { locDialog = false }
+    if (leaveDialog) AlertDialog(
+        onDismissRequest = { leaveDialog = false },
+        title = { Text("Opustit společný košík?") },
+        text = { Text("Košík a historie ti zůstanou v telefonu, ale přestanou se synchronizovat s ostatními.") },
+        confirmButton = { TextButton(onClick = { vm.leaveHousehold(); leaveDialog = false }) { Text("Opustit") } },
+        dismissButton = { TextButton(onClick = { leaveDialog = false }) { Text("Zrušit") } }
+    )
 }
 
 @Composable

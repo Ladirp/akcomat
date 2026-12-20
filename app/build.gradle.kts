@@ -5,6 +5,10 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Firebase (společný košík) se zapne, jen když je v app/ soubor google-services.json.
+val hasFirebase = file("google-services.json").exists()
+if (hasFirebase) apply(plugin = "com.google.gms.google-services")
+
 // Verzi dodává GitHub Actions (číslo běhu); lokálně 1 / "1.0-dev".
 val ciVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
 val ciVersionName = System.getenv("VERSION_NAME") ?: "0.0-dev"
@@ -20,6 +24,8 @@ android {
         versionCode = ciVersionCode
         versionName = ciVersionName
         buildConfigField("String", "UPDATE_REPO", "\"" + (System.getenv("GITHUB_REPOSITORY") ?: "Ladirp/akcomat") + "\"")
+        buildConfigField("boolean", "HAS_FIREBASE", hasFirebase.toString())
+        buildConfigField("String", "JOIN_PAGE", "\"https://ladirp.github.io/akcomat/join.html\"")
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -79,4 +85,9 @@ dependencies {
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-database")
+    implementation("com.google.firebase:firebase-auth")
 }
