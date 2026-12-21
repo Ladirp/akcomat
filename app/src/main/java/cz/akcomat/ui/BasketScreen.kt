@@ -72,6 +72,7 @@ fun BasketScreen(vm: MainViewModel, modifier: Modifier) {
     val open = items.filter { !it.checked }
     val total = open.sumOf { (it.price ?: 0.0) * it.qty }
     val checkedCount = items.size - open.size
+    val saving = open.sumOf { saving(it) }
 
     Column(modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -93,6 +94,8 @@ fun BasketScreen(vm: MainViewModel, modifier: Modifier) {
                         Text("Zbývá nakoupit", style = MaterialTheme.typography.labelLarge, color = cs.onPrimaryContainer)
                         Text("${open.size} položek  ·  ${groups.keys.count { k -> groups[k]!!.any { !it.checked } }} obchodů",
                             style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer.copy(alpha = 0.8f))
+                        if (saving >= 1) Text("Díky akcím ušetříš ${kc(Math.round(saving * 10) / 10.0)}",
+                            style = MaterialTheme.typography.labelLarge, color = cs.onPrimaryContainer, modifier = Modifier.padding(top = 4.dp))
                     }
                     Text(kc(Math.round(total * 10) / 10.0), fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 30.sp,
                         color = cs.onPrimaryContainer)
@@ -148,12 +151,16 @@ fun BasketScreen(vm: MainViewModel, modifier: Modifier) {
 private fun ShopSection(shop: String, list: List<BasketItem>, vm: MainViewModel) {
     val cs = MaterialTheme.colorScheme
     val sub = list.filter { !it.checked }.sumOf { (it.price ?: 0.0) * it.qty }
+    val save = list.filter { !it.checked }.sumOf { saving(it) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CardShape).background(cs.surfaceContainerLow)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(if (shop == ANYWHERE) cs.outline else shopColor(shop)))
             Spacer(Modifier.width(8.dp))
             Text(shop.removeSuffix(" Market"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (sub > 0) Text(kc(Math.round(sub * 10) / 10.0), fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Column(horizontalAlignment = Alignment.End) {
+                if (sub > 0) Text(kc(Math.round(sub * 10) / 10.0), fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                if (save >= 1) Text("ušetříš ${kc(Math.round(save * 10) / 10.0)}", style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.saving)
+            }
         }
         list.forEachIndexed { i, item ->
             if (i > 0) HorizontalDivider(Modifier.padding(start = 56.dp), color = cs.outlineVariant)
@@ -197,6 +204,12 @@ private fun QtyStepper(qty: Int, onMinus: () -> Unit, onPlus: () -> Unit) {
         Text("$qty", style = MaterialTheme.typography.labelLarge)
         Text("+", fontSize = 18.sp, modifier = Modifier.clickable(onClick = onPlus).padding(horizontal = 10.dp, vertical = 2.dp))
     }
+}
+
+private fun saving(i: BasketItem): Double {
+    val o = i.originalPrice ?: return 0.0
+    val p = i.price ?: return 0.0
+    return if (o > p) (o - p) * i.qty else 0.0
 }
 
 private fun shareText(items: List<BasketItem>): String = buildString {

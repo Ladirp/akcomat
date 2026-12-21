@@ -7,6 +7,8 @@ import cz.akcomat.data.BasketItem
 import cz.akcomat.data.Deal
 import cz.akcomat.data.Habit
 import cz.akcomat.data.Locality
+import cz.akcomat.data.Notifier
+import kotlinx.coroutines.sync.withPermit
 import cz.akcomat.data.Repository
 import cz.akcomat.data.Verdict
 import cz.akcomat.data.normalize
@@ -29,6 +31,8 @@ data class DealUi(
     /** Kolik dalších obchodů má stejný výrobek v akci. */
     val others: Int,
     val inBasket: Boolean,
+    /** Hlídaný výrobek nebo slovo. */
+    val watched: Boolean = false,
 )
 
 data class Filters(
@@ -37,6 +41,7 @@ data class Filters(
     val otherShops: Boolean = false,
     val category: String? = null,
     val onlyHabits: Boolean = false,
+    val onlyWatched: Boolean = false,
     val sort: Sort = Sort.DISCOUNT,
 )
 
@@ -66,7 +71,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val localityName: StateFlow<String> = repo.localityName.map { it ?: Locality.MOHELNICE.name }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Locality.MOHELNICE.name)
 
-    val deals: StateFlow<List<DealUi>> = combine(allDeals, filters, habits, basket) { all, f, hab, bas ->
+    val watches: StateFlow<List<cz.akcomat.data.Watch>> = repo.watches.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val base = combine(allDeals, filters, habits, basket) { all, f, hab, bas -> Quad(all, f, hab, bas) }
+
+    val deals: StateFlow<List<DealUi>> = combine(base, watches) { q, w ->
+        val all = q.a; val f = q.b; val hab = q.c; val bas = q.d
         val habitKeys = hab.map { it.groupKey }.toSet()
         val habitNames = hab.filter { it.groupKey.startsWith("name-") }.map { it.groupKey.removePrefix("name-") }.filter { it.length >= 3 }
         val basketIds = bas.mapNotNull { it.dealId }.toSet()
@@ -88,11 +98,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     cheapest = group.size > 1 && d.price <= group.minOf { it.price },
                     others = group.map { it.shop }.distinct().count { it != d.shop },
                     inBasket = d.id in basketIds,
+                    watched = w.any { Repository.matchesWatch(it, d) },
                 )
             }
             .filter { !f.onlyHabits || it.habit }
+            .filter { !f.onlyWatched || it.watched }
             .sortedWith(
-                compareByDescending<DealUi> { it.habit }.then(
+                compareByDescending<DealUi> { it.watched }.thenByDescending { it.habit }.then(
                     when (f.sort) {
                         Sort.DISCOUNT -> compareByDescending { it.deal.discountPct ?: 0 }
                         Sort.PRICE -> compareBy { it.deal.price }
@@ -113,7 +125,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun leaveHousehold() = viewModelScope.launch { repo.sync.leave() }
     fun inviteLink(): String? = householdId.value?.let { repo.sync.joinLink(it) }
 
+    fun watch(d: Deal) = viewModelScope.launch { repo.watchDeal(d) }
+    fun watchKeyword(w: String) = viewModelScope.launch { repo.watchKeyword(w) }
+    fun unwatch(key: String) = viewModelScope.launch { repo.unwatch(key) }
+
+    private val verdictLimit = kotlinx.coroutines.sync.Semaphore(3)
+    private val verdicts = java.util.concurrent.ConcurrentHashMap<String, Verdict>()
+
+    /** Verdikt pro kartu v seznamu (omezeně paralelně, s pamětí). */
+    suspend fun cardVerdict(d: Deal): Verdict? {
+        if (d.productId == null) return null
+        verdicts[d.id]?.let { return it }
+        return verdictLimit.withPermit { runCatching { repo.verdict(d) }.getOrNull() }?.also { verdicts[d.id] = it }
+    }
+
     init {
+        Notifier.schedule(app)
         viewModelScope.launch { repo.sync.init() }
         viewModelScope.launch {
             val stale = System.currentTimeMillis() - repo.lastRefreshMs() > 6 * 3600_000L
@@ -127,6 +154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             refresh.value = RefreshState(running = true)
             val err = repo.refresh { d, t -> refresh.value = refresh.value.copy(done = d, total = t) }
             refresh.value = RefreshState(running = false, error = err)
+            Notifier.notifyDeals(getApplication(), repo.newWatchedDeals())
         }
     }
 
@@ -144,3 +172,5 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun searchLocality(q: String) = repo.searchLocality(q)
     fun setLocality(l: Locality) = viewModelScope.launch { repo.setLocality(l); doRefresh() }
 }
+
+private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)

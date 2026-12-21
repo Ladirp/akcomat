@@ -19,7 +19,7 @@ data class Habit(
     val due: Boolean get() = intervalDays != null && daysSinceLast >= intervalDays * 0.8
 }
 
-class Repository(ctx: Context) {
+class Repository(private val ctx: Context) {
     private val db = AppDb.get(ctx)
     val sync = HouseholdSync(ctx.applicationContext, db)
     private val kupi = KupiClient()
@@ -31,6 +31,7 @@ class Repository(ctx: Context) {
     val purchases: Flow<List<Purchase>> = db.purchases().all()
     val lastRefresh: Flow<String?> = db.meta().observe("lastRefresh")
     val localityName: Flow<String?> = db.meta().observe("localityName")
+    val watches: Flow<List<Watch>> = db.watches().all()
 
     suspend fun locality(): Locality {
         val m = db.meta()
@@ -73,9 +74,41 @@ class Repository(ctx: Context) {
     suspend fun verdict(d: Deal): Verdict {
         val pid = d.productId ?: return VerdictEngine.evaluate(d, null)
         val key = "$pid|${d.graphKey}"
-        val stats = statsCache[key] ?: kupi.priceStats(pid, d.graphKey, locality())
-            ?.also { statsCache[key] = it }
+        val stats = statsCache[key] ?: cachedStats(key) ?: kupi.priceStats(pid, d.graphKey, locality())
+            ?.also { st ->
+                db.stats().put(StatsRow(key, st.unit, st.lowest, st.avgAction, st.regular, st.actionShare, st.days, System.currentTimeMillis()))
+            }
+        stats?.let { statsCache[key] = it }
         return VerdictEngine.evaluate(d, stats)
+    }
+
+    /** Historie cen z databáze, pokud není starší než 3 dny. */
+    private suspend fun cachedStats(key: String): PriceStats? {
+        val r = db.stats().get(key) ?: return null
+        if (System.currentTimeMillis() - r.fetchedAt > 3 * 86_400_000L) return null
+        return PriceStats(r.unit, r.lowest, r.avgAction, r.regular, r.actionShare, r.days)
+    }
+
+    // ---- Hlídání ----
+
+    suspend fun watchDeal(d: Deal) = db.watches().put(Watch(d.groupId, d.name, keyword = false))
+    suspend fun watchKeyword(word: String) {
+        val n = normalize(word)
+        if (n.length >= 3) db.watches().put(Watch("kw-$n", word.trim(), keyword = true))
+    }
+    suspend fun unwatch(key: String) = db.watches().delete(key)
+
+    /** Hlídané akce, o kterých ještě nepřišlo upozornění; rovnou je označí jako oznámené. */
+    suspend fun newWatchedDeals(): List<Deal> {
+        val w = db.watches().snapshot()
+        if (w.isEmpty()) return emptyList()
+        val now = System.currentTimeMillis()
+        db.watches().pruneNotified(now - 60 * 86_400_000L)
+        val seen = db.watches().notifiedIds().toHashSet()
+        val all = db.deals().snapshot()
+        val hits = all.filter { d -> d.id !in seen && (d.validTo == null || d.validTo >= now) && w.any { matchesWatch(it, d) } }
+        db.watches().markNotified(hits.map { Notified(it.id) })
+        return hits
     }
 
     // ---- Košík ----
@@ -83,7 +116,8 @@ class Repository(ctx: Context) {
     suspend fun addToBasket(d: Deal) {
         val existing = db.basket().byDeal(d.id)
         val item = existing?.copy(qty = existing.qty + 1, checked = false)
-            ?: BasketItem(dealId = d.id, groupKey = d.groupId, name = d.name, amount = d.amount, shop = d.shop, price = d.price, validTo = d.validTo)
+            ?: BasketItem(dealId = d.id, groupKey = d.groupId, name = d.name, amount = d.amount, shop = d.shop, price = d.price,
+                validTo = d.validTo, originalPrice = d.originalPrice)
         db.basket().insert(item)
         sync.put(item)
     }
@@ -113,6 +147,9 @@ class Repository(ctx: Context) {
     suspend fun deletePurchase(p: Purchase) { db.purchases().delete(p.uid); sync.removePurchase(p.uid) }
 
     companion object {
+        fun matchesWatch(w: Watch, d: Deal): Boolean =
+            if (w.keyword) normalize(d.name).contains(w.key.removePrefix("kw-")) else d.groupId == w.key
+
         fun habits(purchases: List<Purchase>): List<Habit> = purchases.groupBy { it.groupKey }.map { (key, list) ->
             // Více nákupů v jednom dni = jeden nákup.
             val days = list.map { it.date / 86_400_000L }.distinct().sorted()

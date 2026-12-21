@@ -1,6 +1,12 @@
 package cz.akcomat.ui
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.akcomat.data.Notifier
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -57,6 +64,9 @@ fun DealDetailSheet(vm: MainViewModel, deal: Deal, onClose: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     var verdict by remember(deal.id) { mutableStateOf<Verdict?>(null) }
     var others by remember(deal.id) { mutableStateOf<List<Deal>>(emptyList()) }
+    val watches by vm.watches.collectAsStateWithLifecycle()
+    val watched = watches.any { it.key == deal.groupId }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(deal.id) {
         others = vm.others(deal)
         verdict = vm.verdict(deal)
@@ -135,6 +145,15 @@ fun DealDetailSheet(vm: MainViewModel, deal: Deal, onClose: () -> Unit) {
                     modifier = Modifier.weight(1f).height(48.dp)) {
                     Text(if (deal.shop.startsWith("Rohlík")) "Na Rohlíku" else "V letáku")
                 }
+            }
+            OutlinedButton(onClick = {
+                if (watched) vm.unwatch(deal.groupId) else {
+                    vm.watch(deal)
+                    if (Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(ctx)) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Icon(Icons.Filled.Notifications, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                Text(if (watched) "Hlídáno – zrušit hlídání" else "Hlídat a upozornit, až bude v akci")
             }
             Text("Zdroj: Kupi.cz a Rohlik.cz", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         }

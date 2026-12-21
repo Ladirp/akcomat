@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -45,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,6 +129,11 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
                 }
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
+                        FilterChip(selected = f.onlyWatched, onClick = { vm.setFilters(f.copy(onlyWatched = !f.onlyWatched)) },
+                            leadingIcon = { Icon(Icons.Filled.Notifications, null, Modifier.size(16.dp), tint = cs.tertiary) },
+                            label = { Text("Hlídané") }, shape = RoundedCornerShape(50), colors = chipColors())
+                    }
+                    item {
                         FilterChip(selected = f.onlyHabits, onClick = { vm.setFilters(f.copy(onlyHabits = !f.onlyHabits)) },
                             leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.size(16.dp), tint = LocalExtra.current.star) },
                             label = { Text("Co kupujeme") }, shape = RoundedCornerShape(50), colors = chipColors())
@@ -172,14 +181,14 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
         if (deals.isEmpty()) {
             if (r.running) items(5) { Box(Modifier.padding(horizontal = 16.dp)) { SkeletonCard() } }
             else item {
-                if (f.query.isNotBlank() || f.onlyHabits || f.category != null)
+                if (f.query.isNotBlank() || f.onlyHabits || f.onlyWatched || f.category != null)
                     EmptyState(Icons.Filled.Search, "Nic nenalezeno", "Zkus jiné slovo nebo zruš některý filtr.")
                 else EmptyState(Icons.Filled.Refresh, "Zatím žádné akce", "Klepni na tlačítko obnovit vpravo nahoře a stáhnu aktuální letáky.")
             }
         }
         items(deals, key = { it.deal.id }) { d ->
             Box(Modifier.padding(horizontal = 16.dp).animateItem()) {
-                DealCard(d, onOpen = { detail = d.deal }, onAdd = { vm.add(d.deal) })
+                DealCard(d, vm, onOpen = { detail = d.deal }, onAdd = { vm.add(d.deal) })
             }
         }
     }
@@ -220,9 +229,12 @@ private fun chipColors() = FilterChipDefaults.filterChipColors(
     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DealCard(d: DealUi, onOpen: () -> Unit, onAdd: () -> Unit) {
+fun DealCard(d: DealUi, vm: MainViewModel, onOpen: () -> Unit, onAdd: () -> Unit) {
     val deal = d.deal
+    var verdict by remember(deal.id) { mutableStateOf<cz.akcomat.data.Verdict?>(null) }
+    LaunchedEffect(deal.id) { verdict = vm.cardVerdict(deal) }
     val cs = MaterialTheme.colorScheme
     val x = LocalExtra.current
     Row(
@@ -242,8 +254,11 @@ fun DealCard(d: DealUi, onOpen: () -> Unit, onAdd: () -> Unit) {
             Text(deal.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = listOf(deal.amount, deal.unitPrice).filter { it.isNotBlank() }.joinToString("  ·  ")
             if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val tags = d.habit || d.cheapest || d.others > 0 || deal.club.isNotBlank()
-            if (tags) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+            val v = verdict?.takeIf { it.short.isNotBlank() }
+            val tags = v != null || d.watched || d.habit || d.cheapest || d.others > 0 || deal.club.isNotBlank()
+            if (tags) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+                if (v != null) Tag(v.short, verdictColor(v.level))
+                if (d.watched) Tag("Hlídané", cs.tertiary, Icons.Filled.Notifications)
                 if (d.habit) Tag("Kupujeme", x.star, Icons.Filled.Star)
                 if (d.cheapest) Tag("Nejlevnější", x.saving)
                 else if (d.others > 0) Tag("+${d.others} obch.", cs.onSurfaceVariant)

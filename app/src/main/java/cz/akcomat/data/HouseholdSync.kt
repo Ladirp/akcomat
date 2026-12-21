@@ -155,7 +155,7 @@ class HouseholdSync(private val ctx: Context, private val db: AppDb) {
 
         private fun BasketItem.toMap(): Map<String, Any?> = mapOf(
             "dealId" to dealId, "groupKey" to groupKey, "name" to name, "amount" to amount, "shop" to shop,
-            "price" to price, "validTo" to validTo, "qty" to qty, "checked" to checked, "addedAt" to addedAt,
+            "price" to price, "validTo" to validTo, "originalPrice" to originalPrice, "qty" to qty, "checked" to checked, "addedAt" to addedAt,
         )
 
         private fun Purchase.toMap(): Map<String, Any?> = mapOf(
@@ -172,6 +172,7 @@ class HouseholdSync(private val ctx: Context, private val db: AppDb) {
                 uid = uid, dealId = s.str("dealId"), groupKey = s.str("groupKey") ?: ("name-" + normalize(name)),
                 name = name, amount = s.str("amount").orEmpty(), shop = s.str("shop") ?: "Kdekoli",
                 price = s.num("price")?.toDouble(), validTo = s.num("validTo")?.toLong(),
+                originalPrice = s.num("originalPrice")?.toDouble(),
                 qty = s.num("qty")?.toInt() ?: 1, checked = s.bool("checked") ?: false,
                 addedAt = s.num("addedAt")?.toLong() ?: System.currentTimeMillis(),
             )

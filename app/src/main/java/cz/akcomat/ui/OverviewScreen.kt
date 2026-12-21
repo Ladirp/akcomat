@@ -1,6 +1,12 @@
 package cz.akcomat.ui
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import cz.akcomat.data.Notifier
+import cz.akcomat.data.Repository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
@@ -75,6 +82,8 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { ScreenTitle("Přehled", "Co kupujeme a nastavení") }
+        item { SectionTitle("Hlídané") }
+        item { WatchSection(vm, deals) }
         item { SectionTitle("Co kupujeme") }
         if (habits.isEmpty()) item {
             Column(Modifier.fillMaxWidth().clip(CardShape).background(cs.surfaceContainerLow).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -126,6 +135,42 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
         confirmButton = { TextButton(onClick = { vm.leaveHousehold(); leaveDialog = false }) { Text("Opustit") } },
         dismissButton = { TextButton(onClick = { leaveDialog = false }) { Text("Zrušit") } }
     )
+}
+
+@Composable
+private fun WatchSection(vm: MainViewModel, deals: List<Deal>) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val watches by vm.watches.collectAsStateWithLifecycle()
+    var word by remember { mutableStateOf("") }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val now = System.currentTimeMillis()
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(cs.surfaceContainerLow).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Až bude hlídaný výrobek v akci, přijde upozornění (kontrola probíhá dvakrát denně). Výrobek přidáš v detailu akce, nebo tu napiš slovo.",
+            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = word, onValueChange = { word = it }, singleLine = true, placeholder = { Text("např. máslo, Pilsner, Jar") },
+                shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
+            TextButton(enabled = normalize(word).length >= 3, onClick = {
+                vm.watchKeyword(word); word = ""
+                if (Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(ctx)) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }) { Text("Hlídat") }
+        }
+        watches.forEach { w ->
+            val hit = deals.filter { d -> (d.validTo == null || d.validTo >= now) && Repository.matchesWatch(w, d) }.minByOrNull { it.price }
+            HorizontalDivider(color = cs.outlineVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Notifications, null, tint = cs.tertiary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (w.keyword) "„${w.name}“" else w.name, style = MaterialTheme.typography.titleSmall)
+                    if (hit != null) Text("Teď v akci: ${hit.shop.removeSuffix(" Market")} ${kc(hit.price)}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.saving)
+                    else Text("Zatím není v akci", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                TextButton(onClick = { vm.unwatch(w.key) }) { Text("Zrušit") }
+            }
+        }
+    }
 }
 
 @Composable

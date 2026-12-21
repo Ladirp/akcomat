@@ -52,6 +52,7 @@ data class BasketItem(
     val shop: String,
     val price: Double?,
     val validTo: Long?,
+    val originalPrice: Double? = null,
     val qty: Int = 1,
     val checked: Boolean = false,
     val addedAt: Long = System.currentTimeMillis(),
@@ -69,6 +70,65 @@ data class Purchase(
     val date: Long,
 )
 
+/** Hlídaný výrobek (key = groupId z akcí) nebo hlídané slovo (key = "kw-<slovo>"). */
+@Entity(tableName = "watches")
+data class Watch(
+    @PrimaryKey val key: String,
+    val name: String,
+    val keyword: Boolean,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+/** Akce, o kterých už přišlo upozornění. */
+@Entity(tableName = "notified")
+data class Notified(@PrimaryKey val dealId: String, val at: Long = System.currentTimeMillis())
+
+/** Uložená historie cen z Kupi.cz, ať se graf nestahuje pořád dokola. */
+@Entity(tableName = "stats")
+data class StatsRow(
+    @PrimaryKey val key: String,
+    val unit: String,
+    val lowest: Double?,
+    val avgAction: Double?,
+    val regular: Double?,
+    val actionShare: Double,
+    val days: Int,
+    val fetchedAt: Long,
+)
+
+@Dao
+interface WatchDao {
+    @Query("SELECT * FROM watches ORDER BY addedAt DESC")
+    fun all(): Flow<List<Watch>>
+
+    @Query("SELECT * FROM watches")
+    suspend fun snapshot(): List<Watch>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(w: Watch)
+
+    @Query("DELETE FROM watches WHERE `key` = :key")
+    suspend fun delete(key: String)
+
+    @Query("SELECT dealId FROM notified")
+    suspend fun notifiedIds(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun markNotified(n: List<Notified>)
+
+    @Query("DELETE FROM notified WHERE at < :before")
+    suspend fun pruneNotified(before: Long)
+}
+
+@Dao
+interface StatsDao {
+    @Query("SELECT * FROM stats WHERE `key` = :key")
+    suspend fun get(key: String): StatsRow?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(r: StatsRow)
+}
+
 @Entity(tableName = "meta")
 data class Meta(@PrimaryKey val key: String, val value: String)
 
@@ -79,6 +139,9 @@ interface DealDao {
 
     @Query("SELECT * FROM deals WHERE groupId = :groupId ORDER BY price")
     suspend fun byGroup(groupId: String): List<Deal>
+
+    @Query("SELECT * FROM deals")
+    suspend fun snapshot(): List<Deal>
 
     @Query("SELECT COUNT(*) FROM deals")
     suspend fun count(): Int
@@ -168,12 +231,17 @@ interface MetaDao {
     suspend fun put(m: Meta)
 }
 
-@Database(entities = [Deal::class, BasketItem::class, Purchase::class, Meta::class], version = 2, exportSchema = false)
+@Database(
+    entities = [Deal::class, BasketItem::class, Purchase::class, Meta::class, Watch::class, Notified::class, StatsRow::class],
+    version = 3, exportSchema = false
+)
 abstract class AppDb : RoomDatabase() {
     abstract fun deals(): DealDao
     abstract fun basket(): BasketDao
     abstract fun purchases(): PurchaseDao
     abstract fun meta(): MetaDao
+    abstract fun watches(): WatchDao
+    abstract fun stats(): StatsDao
 
     companion object {
         @Volatile private var inst: AppDb? = null
