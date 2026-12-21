@@ -45,7 +45,7 @@ fun UpdatePanel(i: Updater.Info) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text("Nová verze aplikace: ${i.versionName.removePrefix("Akčomat ").trim()}", fontWeight = FontWeight.Bold)
+            Text("Nová verze aplikace: ${i.versionName.removePrefix("Akcomat ").trim()}", fontWeight = FontWeight.Bold)
             if (i.notes.isNotBlank()) Text(i.notes, style = MaterialTheme.typography.bodySmall)
             Button(enabled = progress == null, modifier = Modifier.padding(top = 8.dp), onClick = {
                 scope.launch {
@@ -58,7 +58,7 @@ fun UpdatePanel(i: Updater.Info) {
                     }
                     file = f
                     if (!Updater.install(ctx, f)) {
-                        Toast.makeText(ctx, "Povol instalaci pro Akčomat a klepni znovu na Aktualizovat", Toast.LENGTH_LONG).show()
+                        Toast.makeText(ctx, "Povol instalaci pro Akcomat a klepni znovu na Aktualizovat", Toast.LENGTH_LONG).show()
                     }
                 }
             }) { Text(progress?.let { "Stahuji… $it %" } ?: "Aktualizovat") }

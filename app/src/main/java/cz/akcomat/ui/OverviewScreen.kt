@@ -109,10 +109,10 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
                 HorizontalDivider(Modifier.padding(start = 60.dp), color = cs.outlineVariant)
                 SettingRow(Icons.Filled.Send, "Pozvat", "Poslat aplikaci dalšímu členovi domácnosti") {
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, Updater.inviteText()), "Pozvat do Akčomatu"))
+                        .putExtra(Intent.EXTRA_TEXT, Updater.inviteText()), "Pozvat do Akcomatu"))
                 }
                 HorizontalDivider(Modifier.padding(start = 60.dp), color = cs.outlineVariant)
-                SettingRow(Icons.Filled.Refresh, "Akčomat ver.${Updater.installedName(ctx)}", checkMsg ?: "Zkontrolovat aktualizace") {
+                SettingRow(Icons.Filled.Refresh, "Akcomat ver.${Updater.installedName(ctx)}", checkMsg ?: "Zkontrolovat aktualizace") {
                     scope.launch {
                         checkMsg = "Hledám novou verzi…"
                         update = Updater.check(ctx)

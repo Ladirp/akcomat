@@ -1,4 +1,4 @@
-# Akčomat
+# Akcomat
 
 Android aplikace na akce z letáků: **Lidl, Kaufland, Penny** (přes Kupi.cz) a **Rohlík** na jednom místě.
 

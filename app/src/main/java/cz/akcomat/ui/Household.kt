@@ -41,7 +41,7 @@ import cz.akcomat.data.Updater
 
 fun shareHouseholdLink(ctx: Context, link: String) {
     val text = """
-        Pojď se mnou sdílet nákupní košík v Akčomatu – co přidám já, uvidíš hned u sebe, a naopak.
+        Pojď se mnou sdílet nákupní košík v Akcomatu – co přidám já, uvidíš hned u sebe, a naopak.
 
         Připojit se: $link
 

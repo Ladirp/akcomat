@@ -213,7 +213,7 @@ private fun saving(i: BasketItem): Double {
 }
 
 private fun shareText(items: List<BasketItem>): String = buildString {
-    appendLine("🛒 Nákupní seznam (Akčomat)")
+    appendLine("🛒 Nákupní seznam (Akcomat)")
     items.filter { !it.checked }.groupBy { it.shop }.forEach { (shop, list) ->
         appendLine()
         appendLine(shop.uppercase())

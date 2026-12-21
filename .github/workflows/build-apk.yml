@@ -69,4 +69,4 @@ jobs:
           gh release delete "Latest&Greatest" --cleanup-tag -y --repo "$GITHUB_REPOSITORY" || true
           printf 'ver.%s\n%s\n\nversionCode: %s\n' "$VERSION_NAME" "$msg" "$VERSION_CODE" > notes.txt
           gh release create "Latest&Greatest" Akcomat.apk --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Akčomat ver.$VERSION_NAME" --notes-file notes.txt --latest
+            --target "$GITHUB_SHA" --title "Akcomat ver.$VERSION_NAME" --notes-file notes.txt --latest
