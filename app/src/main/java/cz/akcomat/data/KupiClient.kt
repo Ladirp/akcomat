@@ -90,7 +90,8 @@ class KupiClient {
                 async {
                     sem.withPermit {
                         val r = runCatching { fetchCategory(slug, title, loc) }
-                            .onFailure { lastError = it.message }
+                            .onFailure { lastError = it.message; BlackBox.error("KUPI", "Kategorie $slug selhala", it) }
+                            .onSuccess { BlackBox.log("KUPI", "Kategorie $slug: ${it.size} akcí") }
                             .getOrDefault(emptyList())
                         progress(done.incrementAndGet(), total)
                         r
@@ -111,11 +112,18 @@ class KupiClient {
             val url = if (page == 1) "$BASE/slevy/$slug" else "$BASE/slevy/$slug?page=$page"
             val res = conn(url, loc).execute()
             if (res.statusCode() != 200) {
-                if (page == 1) error("Kupi.cz odpovědělo HTTP ${res.statusCode()}")
+                if (page == 1) {
+                    BlackBox.log("KUPI", "HTTP ${res.statusCode()} $url, odpověď: " + res.body().take(300).replace(Regex("\\s+"), " "))
+                    error("Kupi.cz odpovědělo HTTP ${res.statusCode()}")
+                }
                 break
             }
-            val parsed = parseList(res.parse(), title)
-            if (parsed.isEmpty()) break
+            val doc = res.parse()
+            val parsed = parseList(doc, title)
+            if (parsed.isEmpty()) {
+                if (page == 1) BlackBox.log("KUPI", "Prázdná stránka $url (titulek: ${doc.title().take(80)}, skupin: ${doc.select(".group_discounts").size})")
+                break
+            }
             val before = out.size
             parsed.forEach { out.putIfAbsent(it.id, it) }
             if (out.size == before) break
@@ -142,41 +150,61 @@ class KupiClient {
         return out
     }
 
-    private fun parseRow(row: Element, productId: String?, slug: String?, name: String, img: String?, category: String): Deal? {
-        val discountId = row.attr("data-discount").ifBlank { return null }
-        val shop = row.selectFirst(".discounts_shop_name")?.text()?.replace(Regex("\\s+"), " ")?.trim()
-            ?.takeIf { it.isNotBlank() } ?: return null
-        val price = parsePrice(row.selectFirst(".discount_price_value")?.text()) ?: return null
-        val amount = row.selectFirst(".discount_amount")?.text()?.replace("\u00a0", " ")?.trim()?.removePrefix("/")?.trim().orEmpty()
-        val pct = row.selectFirst(".discount_percentage")?.text()?.let { Regex("(\\d+)").find(it)?.value?.toIntOrNull() }
-        val unitPrice = row.selectFirst(".price_per_unit")?.text()?.replace("\u00a0", " ")?.trim().orEmpty()
-        val validity = row.selectFirst(".discounts_validity")?.text()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
-        val note = row.selectFirst(".discount_note")?.text()?.trim().orEmpty()
-        val club = row.selectFirst(".discounts_club")?.text()?.trim().orEmpty()
-        val leaflet = row.selectFirst("a.btn_link_leaflet")?.attr("href")
+    private fun parseRow(row: Element, productId: String?, slug: String?, name: String, img: String?, category: String): Deal? =
+        makeDeal(
+            discountId = row.attr("data-discount"), productId = productId, slug = slug, name = name, img = img,
+            shopText = row.selectFirst(".discounts_shop_name")?.text(),
+            priceText = row.selectFirst(".discount_price_value")?.text(),
+            amountText = row.selectFirst(".discount_amount")?.text(),
+            pctText = row.selectFirst(".discount_percentage")?.text(),
+            unitText = row.selectFirst(".price_per_unit")?.text(),
+            validityText = row.selectFirst(".discounts_validity")?.text(),
+            noteText = row.selectFirst(".discount_note")?.text(),
+            clubText = row.selectFirst(".discounts_club")?.text(),
+            leaflet = row.selectFirst("a.btn_link_leaflet")?.attr("href"),
+            key = row.attr("data-key"),
+            category = category,
+        )
+
+    /** Sestaví akci z textů na stránce (sdílí čtení přes Jsoup i přes vestavěný prohlížeč). */
+    fun makeDeal(
+        discountId: String, productId: String?, slug: String?, name: String, img: String?,
+        shopText: String?, priceText: String?, amountText: String?, pctText: String?, unitText: String?,
+        validityText: String?, noteText: String?, clubText: String?, leaflet: String?, key: String?, category: String,
+    ): Deal? {
+        if (discountId.isBlank() || name.isBlank()) return null
+        fun clean(t: String?) = t?.replace('\u00a0', ' ')?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+        val shop = clean(shopText).takeIf { it.isNotBlank() } ?: return null
+        val price = parsePrice(priceText) ?: return null
+        val amount = clean(amountText).removePrefix("/").trim()
+        val pct = pctText?.let { Regex("(\\d+)").find(it)?.value?.toIntOrNull() }
+        val validity = clean(validityText)
         val (from, to) = parseValidity(validity)
         val original = pct?.takeIf { it in 1..95 }?.let { Math.round(price / (1 - it / 100.0) * 10) / 10.0 }
+        val image = img?.takeIf { it.startsWith("http") && !it.contains("no_img") }
+        val pid = productId?.takeIf { it.isNotBlank() }
+        val sl = slug?.takeIf { it.isNotBlank() }
         return Deal(
             id = "kupi|$discountId",
-            groupId = productId?.let { "kupi-$it" } ?: "name-${normalize(name)}",
-            productId = productId,
-            productSlug = slug,
-            name = name,
+            groupId = pid?.let { "kupi-$it" } ?: "name-${normalize(name)}",
+            productId = pid,
+            productSlug = sl,
+            name = name.trim(),
             amount = amount,
             shop = shop,
             price = price,
-            unitPrice = unitPrice,
+            unitPrice = clean(unitText),
             discountPct = pct,
             originalPrice = original,
             validFrom = from,
             validTo = to,
             validityText = validity,
-            note = note,
-            club = club,
-            imageUrl = img,
-            url = BASE + (leaflet ?: slug?.let { "/sleva/$it" } ?: ""),
+            note = clean(noteText),
+            club = clean(clubText),
+            imageUrl = image,
+            url = BASE + (leaflet?.takeIf { it.isNotBlank() } ?: sl?.let { "/sleva/$it" } ?: ""),
             category = category,
-            graphKey = row.attr("data-key").ifBlank { null },
+            graphKey = key?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -188,8 +216,8 @@ class KupiClient {
                 .data("graph[product]", productId)
             if (key != null) c.data("graph[key]", key).data("graph[amount]", key.substringBefore('-'))
             val body = c.execute().body()
-            parseGraph(body)
-        }.getOrNull()
+            parseGraph(body).also { if (it == null) BlackBox.log("GRAF", "Bez dat pro $productId ($key), odpověď ${body.length} znaků") }
+        }.onFailure { BlackBox.error("GRAF", "Historie cen $productId selhala", it) }.getOrNull()
     }
 
     fun parseGraph(body: String): PriceStats? {

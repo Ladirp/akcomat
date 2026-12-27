@@ -57,10 +57,19 @@ class Repository(private val ctx: Context) {
     suspend fun refresh(progress: (Int, Int) -> Unit): String? {
         val errors = ArrayList<String>()
         val loc = locality()
-        val k = runCatching { kupi.fetchAll(loc, progress) }
+        BlackBox.log("OBNOVA", "Start, lokalita ${loc.name} (${loc.localityId}/${loc.subLocalityId})")
+        var k = runCatching { kupi.fetchAll(loc, progress) }
+        if (k.getOrNull().isNullOrEmpty()) {
+            BlackBox.error("OBNOVA", "Přímé stažení z Kupi.cz selhalo, zkouším vestavěný prohlížeč", k.exceptionOrNull())
+            val w = runCatching { KupiWebFetcher(ctx, kupi).fetchAll(loc, progress) }
+            w.exceptionOrNull()?.let { BlackBox.error("OBNOVA", "Vestavěný prohlížeč selhal", it) }
+            if (!w.getOrNull().isNullOrEmpty()) k = w
+        }
+        BlackBox.log("OBNOVA", "Kupi.cz: ${k.getOrNull()?.size ?: 0} akcí")
         k.getOrNull()?.takeIf { it.isNotEmpty() }?.let { db.deals().replaceSource("kupi|", it) }
             ?: errors.add("Kupi.cz (Lidl, Kaufland, Penny): " + (k.exceptionOrNull()?.message ?: "žádná data"))
         val r = runCatching { rohlik.fetchDeals() }
+        r.exceptionOrNull()?.let { BlackBox.error("ROHLIK", "Rohlík selhal", it) } ?: BlackBox.log("ROHLIK", "${r.getOrNull()?.size ?: 0} akcí")
         r.getOrNull()?.takeIf { it.isNotEmpty() }?.let { db.deals().replaceSource("rohlik|", it) }
             ?: errors.add("Rohlík: " + (r.exceptionOrNull()?.message ?: "žádná data"))
         if (k.getOrNull().isNullOrEmpty().not() || r.getOrNull().isNullOrEmpty().not()) {

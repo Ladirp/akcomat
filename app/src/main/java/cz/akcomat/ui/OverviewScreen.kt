@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
@@ -111,6 +112,8 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, Updater.inviteText()), "Pozvat do Akcomatu"))
                 }
+                HorizontalDivider(Modifier.padding(start = 60.dp), color = cs.outlineVariant)
+                SettingRow(Icons.Filled.Info, "Černá skříňka", "Záznam chyb – klepni a pošli ho vývojáři") { shareBlackBox(ctx) }
                 HorizontalDivider(Modifier.padding(start = 60.dp), color = cs.outlineVariant)
                 SettingRow(Icons.Filled.Refresh, "Akcomat ver.${Updater.installedName(ctx)}", checkMsg ?: "Zkontrolovat aktualizace") {
                     scope.launch {

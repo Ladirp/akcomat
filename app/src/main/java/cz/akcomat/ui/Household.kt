@@ -128,3 +128,9 @@ fun JoinDialog(vm: MainViewModel, initial: String, onClose: () -> Unit) {
         dismissButton = { TextButton(onClick = onClose) { Text("Zrušit") } }
     )
 }
+
+fun shareBlackBox(ctx: Context) {
+    val text = cz.akcomat.data.BlackBox.report(ctx)
+    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_SUBJECT, "Akcomat – černá skříňka").putExtra(Intent.EXTRA_TEXT, text), "Poslat záznam černé skříňky"))
+}

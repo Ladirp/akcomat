@@ -76,6 +76,7 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
     val last by vm.lastRefresh.collectAsStateWithLifecycle()
     val loc by vm.localityName.collectAsStateWithLifecycle()
     val hint by vm.searchHint.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var detail by remember { mutableStateOf<Deal?>(null) }
     val cs = MaterialTheme.colorScheme
 
@@ -174,6 +175,7 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
                     Column {
                         Text("Některé akce se nepodařilo stáhnout", style = MaterialTheme.typography.labelLarge, color = cs.onErrorContainer)
                         Text(err, style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
+                        androidx.compose.material3.TextButton(onClick = { shareBlackBox(ctx) }) { Text("Poslat záznam černé skříňky") }
                     }
                 }
             }
@@ -185,8 +187,11 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
             ) {
                 Icon(Icons.Filled.Warning, null, tint = cs.onErrorContainer, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("Akce Lidlu, Kauflandu a Penny se nepodařilo načíst, vidíš jen Rohlík. Zkus obnovit; když to nepomůže, pošli screenshot.",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
+                Column {
+                    Text("Akce Lidlu, Kauflandu a Penny se nepodařilo načíst. Zkus obnovit; když to nepomůže, pošli záznam.",
+                        style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
+                    androidx.compose.material3.TextButton(onClick = { shareBlackBox(ctx) }) { Text("Poslat záznam černé skříňky") }
+                }
             }
         }
         item { ResultsBar(deals.size, f, vm) }
