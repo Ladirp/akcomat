@@ -45,7 +45,8 @@ class KupiClient {
     @Volatile private var lastError: String? = null
     companion object {
         const val BASE = "https://www.kupi.cz"
-        private const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        /** Desktopový prohlížeč – mobilní verze Kupi.cz nemá akce přímo ve stránce. */
+        const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
         /** Kategorie Kupi.cz, které dávají smysl pro nákup potravin. slug -> český název. */
         val CATEGORIES = linkedMapOf(
@@ -121,7 +122,13 @@ class KupiClient {
             val doc = res.parse()
             val parsed = parseList(doc, title)
             if (parsed.isEmpty()) {
-                if (page == 1) BlackBox.log("KUPI", "Prázdná stránka $url (titulek: ${doc.title().take(80)}, skupin: ${doc.select(".group_discounts").size})")
+                if (page == 1) {
+                    val classes = doc.select("[class]").flatMap { it.classNames() }
+                        .filter { c -> listOf("product", "discount", "price", "item", "offer").any { c.contains(it) } }
+                        .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(12)
+                        .joinToString { "${it.key}=${it.value}" }
+                    BlackBox.log("KUPI", "Prázdná stránka $url (titulek: ${doc.title().take(80)}, ${doc.html().length} znaků, třídy: $classes)")
+                }
                 break
             }
             val before = out.size

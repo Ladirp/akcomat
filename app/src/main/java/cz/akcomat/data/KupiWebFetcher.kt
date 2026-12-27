@@ -26,7 +26,7 @@ class KupiWebFetcher(private val ctx: Context, private val kupi: KupiClient) {
     suspend fun fetchAll(loc: Locality, progress: (Int, Int) -> Unit): List<Deal> {
         val report = progress
         val rows = Collections.synchronizedList(ArrayList<Pair<String, JSONObject>>())
-        val result = withTimeoutOrNull(5 * 60_000L) {
+        val result = withTimeoutOrNull(3 * 60_000L) {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine<String?> { cont ->
                     val cm = CookieManager.getInstance()
@@ -45,6 +45,7 @@ class KupiWebFetcher(private val ctx: Context, private val kupi: KupiClient) {
                     wv.settings.javaScriptEnabled = true
                     wv.settings.domStorageEnabled = true
                     wv.settings.blockNetworkImage = true
+                    wv.settings.userAgentString = KupiClient.UA
                     wv.addJavascriptInterface(object {
                         @JavascriptInterface fun rows(category: String, json: String) {
                             runCatching {
@@ -65,6 +66,9 @@ class KupiWebFetcher(private val ctx: Context, private val kupi: KupiClient) {
                                 if (count > 0 && !started) {
                                     started = true
                                     view.evaluateJavascript(script(), null)
+                                } else if (!started) {
+                                    // Stránka bez akcí – počkej chvíli na případné přesměrování, pak to vzdej.
+                                    view.postDelayed({ if (!started) finish("stránka bez akcí") }, 15_000)
                                 }
                             }
                         }
