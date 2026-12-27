@@ -131,6 +131,13 @@ fun JoinDialog(vm: MainViewModel, initial: String, onClose: () -> Unit) {
 
 fun shareBlackBox(ctx: Context) {
     val text = cz.akcomat.data.BlackBox.report(ctx)
-    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-        .putExtra(Intent.EXTRA_SUBJECT, "Akcomat – černá skříňka").putExtra(Intent.EXTRA_TEXT, text), "Poslat záznam černé skříňky"))
+    val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(java.util.Date())
+    val dir = java.io.File(ctx.cacheDir, "blackbox").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+    val f = java.io.File(dir, "akcomat-zaznam-$stamp.txt").apply { writeText(text) }
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_SUBJECT, "Akcomat – černá skříňka")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    ctx.startActivity(Intent.createChooser(send, "Poslat záznam černé skříňky (TXT)"))
 }
