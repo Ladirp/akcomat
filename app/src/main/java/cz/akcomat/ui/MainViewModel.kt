@@ -47,6 +47,9 @@ data class Filters(
 
 val MAIN_SHOPS = setOf("Lidl", "Kaufland", "Penny Market", "Rohlík")
 
+/** Proč hledání nic nenašlo: kolik shod je schovaných filtrem a kde. */
+data class SearchHint(val hiddenCount: Int, val hiddenShops: List<String>, val kupiMissing: Boolean)
+
 data class RefreshState(val running: Boolean = false, val done: Int = 0, val total: Int = 0, val error: String? = null)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -138,6 +141,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         verdicts[d.id]?.let { return it }
         return verdictLimit.withPermit { runCatching { repo.verdict(d) }.getOrNull() }?.also { verdicts[d.id] = it }
     }
+
+    val searchHint: StateFlow<SearchHint> = combine(allDeals, filters) { all, f ->
+        val now = System.currentTimeMillis()
+        val q = normalize(f.query)
+        val live = all.filter { it.validTo == null || it.validTo >= now }
+        val hidden = if (q.isBlank()) emptyList() else live.filter { d ->
+            (normalize(d.name).contains(q) || normalize(d.note).contains(q)) &&
+                !((d.shop in f.shops || (f.otherShops && d.shop !in MAIN_SHOPS)) && (f.category == null || d.category == f.category))
+        }
+        SearchHint(
+            hiddenCount = hidden.size,
+            hiddenShops = hidden.map { it.shop.removeSuffix(" Market") }.distinct().take(4),
+            kupiMissing = all.isNotEmpty() && live.none { it.id.startsWith("kupi|") },
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SearchHint(0, emptyList(), false))
+
+    /** Zruší filtry obchodů a kategorií, ať je vidět vše, co odpovídá hledání. */
+    fun showAllShops() { filters.value = filters.value.copy(shops = MAIN_SHOPS, otherShops = true, category = null, onlyHabits = false, onlyWatched = false) }
 
     init {
         Notifier.schedule(app)

@@ -42,6 +42,7 @@ data class PriceStats(
  * protože tam jsou u každého výrobku ceny ze všech obchodů v okolí – rovnou z toho vzniká srovnání.
  */
 class KupiClient {
+    @Volatile private var lastError: String? = null
     companion object {
         const val BASE = "https://www.kupi.cz"
         private const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -71,6 +72,7 @@ class KupiClient {
     private fun conn(url: String, loc: Locality): Connection = Jsoup.connect(url)
         .userAgent(UA)
         .header("Accept-Language", "cs-CZ,cs;q=0.9")
+        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
         .cookie("user_locality", loc.localityId)
         .cookie("user_slocality", loc.subLocalityId)
         .timeout(30_000)
@@ -87,7 +89,9 @@ class KupiClient {
             CATEGORIES.map { (slug, title) ->
                 async {
                     sem.withPermit {
-                        val r = runCatching { fetchCategory(slug, title, loc) }.getOrDefault(emptyList())
+                        val r = runCatching { fetchCategory(slug, title, loc) }
+                            .onFailure { lastError = it.message }
+                            .getOrDefault(emptyList())
                         progress(done.incrementAndGet(), total)
                         r
                     }
@@ -96,7 +100,9 @@ class KupiClient {
         }
         // Stejná akce může být ve více kategoriích – první výskyt vyhrává.
         val seen = HashSet<String>()
-        lists.flatten().filter { seen.add(it.id) }
+        val all = lists.flatten().filter { seen.add(it.id) }
+        if (all.isEmpty()) error(lastError ?: "žádná data")
+        all
     }
 
     private fun fetchCategory(slug: String, title: String, loc: Locality): List<Deal> {
@@ -104,7 +110,10 @@ class KupiClient {
         for (page in 1..MAX_PAGES) {
             val url = if (page == 1) "$BASE/slevy/$slug" else "$BASE/slevy/$slug?page=$page"
             val res = conn(url, loc).execute()
-            if (res.statusCode() != 200) break
+            if (res.statusCode() != 200) {
+                if (page == 1) error("Kupi.cz odpovědělo HTTP ${res.statusCode()}")
+                break
+            }
             val parsed = parseList(res.parse(), title)
             if (parsed.isEmpty()) break
             val before = out.size

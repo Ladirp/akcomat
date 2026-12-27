@@ -75,6 +75,7 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
     val cats by vm.categories.collectAsStateWithLifecycle()
     val last by vm.lastRefresh.collectAsStateWithLifecycle()
     val loc by vm.localityName.collectAsStateWithLifecycle()
+    val hint by vm.searchHint.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<Deal?>(null) }
     val cs = MaterialTheme.colorScheme
 
@@ -177,12 +178,34 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
                 }
             }
         }
+        if (hint.kupiMissing && !r.running) item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CardShape).background(cs.errorContainer).padding(14.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(Icons.Filled.Warning, null, tint = cs.onErrorContainer, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Akce Lidlu, Kauflandu a Penny se nepodařilo načíst, vidíš jen Rohlík. Zkus obnovit; když to nepomůže, pošli screenshot.",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
+            }
+        }
         item { ResultsBar(deals.size, f, vm) }
         if (deals.isEmpty()) {
             if (r.running) items(5) { Box(Modifier.padding(horizontal = 16.dp)) { SkeletonCard() } }
             else item {
-                if (f.query.isNotBlank() || f.onlyHabits || f.onlyWatched || f.category != null)
-                    EmptyState(Icons.Filled.Search, "Nic nenalezeno", "Zkus jiné slovo nebo zruš některý filtr.")
+                if (f.query.isNotBlank() && hint.hiddenCount > 0) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    EmptyState(Icons.Filled.Search, "„${f.query}“ je v akci jinde",
+                        "Ve vybraných obchodech teď není, ale ${hint.hiddenCount}× ho najdeš v: ${hint.hiddenShops.joinToString(", ")}.")
+                    androidx.compose.material3.Button(onClick = { vm.showAllShops() }) { Text("Ukázat všechny obchody") }
+                    androidx.compose.material3.TextButton(onClick = { vm.watchKeyword(f.query) }) { Text("Hlídat „${f.query}“ ve vybraných obchodech") }
+                }
+                else if (f.query.isNotBlank()) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    EmptyState(Icons.Filled.Search, "„${f.query}“ teď v akci není",
+                        "Hledám jen v aktuálních akcích. Zapni hlídání a dám vědět, až bude ve slevě.")
+                    androidx.compose.material3.Button(onClick = { vm.watchKeyword(f.query) }) { Text("Hlídat „${f.query}“") }
+                }
+                else if (f.onlyHabits || f.onlyWatched || f.category != null)
+                    EmptyState(Icons.Filled.Search, "Nic nenalezeno", "Zkus zrušit některý filtr.")
                 else EmptyState(Icons.Filled.Refresh, "Zatím žádné akce", "Klepni na tlačítko obnovit vpravo nahoře a stáhnu aktuální letáky.")
             }
         }
