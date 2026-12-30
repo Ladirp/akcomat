@@ -16,13 +16,11 @@ import java.net.URL
 
 /** Aktualizace z GitHub Release s pevným tagem „Latest&Greatest“ (veřejný repozitář, bez tokenu). */
 object Updater {
-    const val TAG = "Latest&Greatest"
     private const val TAG_URL = "Latest%26Greatest"
 
     data class Info(val versionCode: Int, val versionName: String, val apkUrl: String, val notes: String)
 
     val repo: String get() = BuildConfig.UPDATE_REPO
-    val releasePage: String get() = "https://github.com/$repo/releases/tag/$TAG_URL"
     val apkLink: String get() = "https://github.com/$repo/releases/download/$TAG_URL/Akcomat.apk"
 
     fun installedCode(ctx: Context): Long {

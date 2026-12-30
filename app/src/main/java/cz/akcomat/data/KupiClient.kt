@@ -173,8 +173,8 @@ class KupiClient {
             category = category,
         )
 
-    /** Sestaví akci z textů na stránce (sdílí čtení přes Jsoup i přes vestavěný prohlížeč). */
-    fun makeDeal(
+    /** Sestaví akci z textů jednoho řádku na stránce. */
+    private fun makeDeal(
         discountId: String, productId: String?, slug: String?, name: String, img: String?,
         shopText: String?, priceText: String?, amountText: String?, pctText: String?, unitText: String?,
         validityText: String?, noteText: String?, clubText: String?, leaflet: String?, key: String?, category: String,

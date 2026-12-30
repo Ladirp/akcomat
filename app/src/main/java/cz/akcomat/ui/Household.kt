@@ -39,9 +39,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.akcomat.data.BlackBox
 import cz.akcomat.data.GitSync
 import cz.akcomat.data.Updater
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Pozvánka pro partnera: obsahuje kód s přístupem ke košíku – posílat jen svým lidem. */
 fun shareInvite(ctx: Context, code: String) {
@@ -106,7 +112,7 @@ fun HouseholdCard(vm: MainViewModel) {
                 TextButton(onClick = { vm.inviteCode()?.let { shareInvite(ctx, it) } }) { Text("Pozvat") }
             }
             if (status == GitSync.Status.ERROR && err != null) {
-                Text(err!!, style = MaterialTheme.typography.bodySmall, color = cs.error)
+                Text(err.orEmpty(), style = MaterialTheme.typography.bodySmall, color = cs.error)
             }
         }
     }
@@ -185,11 +191,11 @@ fun JoinDialog(vm: MainViewModel, onClose: () -> Unit) {
 }
 
 fun shareBlackBox(ctx: Context) {
-    val text = cz.akcomat.data.BlackBox.report(ctx)
-    val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(java.util.Date())
-    val dir = java.io.File(ctx.cacheDir, "blackbox").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-    val f = java.io.File(dir, "akcomat-zaznam-$stamp.txt").apply { writeText(text) }
-    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+    val text = BlackBox.report(ctx)
+    val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
+    val dir = File(ctx.cacheDir, "blackbox").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+    val f = File(dir, "akcomat-zaznam-$stamp.txt").apply { writeText(text) }
+    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
         .putExtra(Intent.EXTRA_STREAM, uri)
         .putExtra(Intent.EXTRA_SUBJECT, "Akcomat – černá skříňka")

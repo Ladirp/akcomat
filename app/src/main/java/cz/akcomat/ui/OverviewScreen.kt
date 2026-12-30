@@ -27,12 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -108,7 +108,7 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
                     SettingRow(Icons.Filled.Person, "Společný košík", "Propojeno s $household · klepnutím odpojíš") { leaveDialog = true }
                 }
                 HorizontalDivider(Modifier.padding(start = 60.dp), color = cs.outlineVariant)
-                SettingRow(Icons.Filled.Send, "Pozvat", "Poslat aplikaci dalšímu členovi domácnosti") {
+                SettingRow(Icons.AutoMirrored.Filled.Send, "Pozvat", "Poslat aplikaci dalšímu členovi domácnosti") {
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, Updater.inviteText()), "Pozvat do Akcomatu"))
                 }
@@ -188,7 +188,7 @@ private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onCli
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
-        Icon(Icons.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
     }
 }
 

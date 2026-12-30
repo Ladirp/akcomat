@@ -19,7 +19,7 @@ data class Habit(
     val due: Boolean get() = intervalDays != null && daysSinceLast >= intervalDays * 0.8
 }
 
-class Repository(private val ctx: Context) {
+class Repository(ctx: Context) {
     private val db = AppDb.get(ctx)
     val sync = GitSync.get(ctx)
     private val kupi = KupiClient()
@@ -58,13 +58,8 @@ class Repository(private val ctx: Context) {
         val errors = ArrayList<String>()
         val loc = locality()
         BlackBox.log("OBNOVA", "Start, lokalita ${loc.name} (${loc.localityId}/${loc.subLocalityId})")
-        var k = runCatching { kupi.fetchAll(loc, progress) }
-        if (k.getOrNull().isNullOrEmpty()) {
-            BlackBox.error("OBNOVA", "Přímé stažení z Kupi.cz selhalo, zkouším vestavěný prohlížeč", k.exceptionOrNull())
-            val w = runCatching { KupiWebFetcher(ctx, kupi).fetchAll(loc, progress) }
-            w.exceptionOrNull()?.let { BlackBox.error("OBNOVA", "Vestavěný prohlížeč selhal", it) }
-            if (!w.getOrNull().isNullOrEmpty()) k = w
-        }
+        val k = runCatching { kupi.fetchAll(loc, progress) }
+        k.exceptionOrNull()?.let { BlackBox.error("OBNOVA", "Stažení z Kupi.cz selhalo", it) }
         BlackBox.log("OBNOVA", "Kupi.cz: ${k.getOrNull()?.size ?: 0} akcí")
         k.getOrNull()?.takeIf { it.isNotEmpty() }?.let { db.deals().replaceSource("kupi|", it) }
             ?: errors.add("Kupi.cz (Lidl, Kaufland, Penny): " + (k.exceptionOrNull()?.message ?: "žádná data"))
@@ -72,7 +67,7 @@ class Repository(private val ctx: Context) {
         r.exceptionOrNull()?.let { BlackBox.error("ROHLIK", "Rohlík selhal", it) } ?: BlackBox.log("ROHLIK", "${r.getOrNull()?.size ?: 0} akcí")
         r.getOrNull()?.takeIf { it.isNotEmpty() }?.let { db.deals().replaceSource("rohlik|", it) }
             ?: errors.add("Rohlík: " + (r.exceptionOrNull()?.message ?: "žádná data"))
-        if (k.getOrNull().isNullOrEmpty().not() || r.getOrNull().isNullOrEmpty().not()) {
+        if (!k.getOrNull().isNullOrEmpty() || !r.getOrNull().isNullOrEmpty()) {
             db.meta().put(Meta("lastRefresh", System.currentTimeMillis().toString()))
         }
         return errors.takeIf { it.isNotEmpty() }?.joinToString("\n")

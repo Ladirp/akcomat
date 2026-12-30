@@ -41,9 +41,6 @@ object BlackBox {
     fun error(tag: String, msg: String, e: Throwable? = null) =
         log(tag, msg + (e?.let { " | ${it.javaClass.simpleName}: ${it.message}" } ?: ""))
 
-    @Synchronized
-    fun clear() { runCatching { file?.writeText("") } }
-
     /** Text k odeslání: hlavička se zařízením a verzí + posledních ~400 řádků. */
     fun report(ctx: Context): String {
         val lines = runCatching { file?.readLines().orEmpty() }.getOrDefault(emptyList()).takeLast(400)

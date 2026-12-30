@@ -144,9 +144,11 @@ class GitSync private constructor(ctx: Context) {
                     404 -> { sha = null; remote = null }
                     else -> error("Stažení košíku: GitHub odpověděl $code")
                 }
+                db.tombstones().prune(System.currentTimeMillis() - KEEP_DELETED)
                 val local = localState()
                 val merged = merge(local, remote)
-                applyLocal(merged)
+                // Do databáze zapisovat jen když se z druhého telefonu opravdu něco změnilo.
+                if (!sameContent(local, merged)) applyLocal(merged)
                 if (remote == null || !sameContent(remote, merged)) {
                     merged.put("updatedAt", System.currentTimeMillis())
                     val put = JSONObject()
@@ -190,13 +192,13 @@ class GitSync private constructor(ctx: Context) {
         db.purchases().replaceAll(p.keys().asSequence().mapNotNull { purchaseFrom(it, p.getJSONObject(it)) }.toList())
         val d = m.getJSONObject("deleted")
         db.tombstones().put(d.keys().asSequence().map { Tombstone(it, d.getLong(it)) }.toList())
-        db.tombstones().prune(System.currentTimeMillis() - 60 * 86_400_000L)
     }
 
     companion object {
         private const val FILE = "kosik.json"
         private const val K_REPO = "gitRepo"
         private const val K_TOKEN = "gitToken"
+        private const val KEEP_DELETED = 60 * 86_400_000L
 
         @Volatile private var inst: GitSync? = null
         fun get(ctx: Context): GitSync = inst ?: synchronized(this) { inst ?: GitSync(ctx.applicationContext).also { inst = it } }
@@ -231,10 +233,15 @@ class GitSync private constructor(ctx: Context) {
         /** Sloučí dva stavy: novější změna položky vyhrává, smazané položky zmizí. */
         fun merge(a: JSONObject, b: JSONObject?): JSONObject {
             if (b == null) return JSONObject(a.toString())
+            // Záznamy o smazání starší než 60 dní se zahodí (i ze sdíleného souboru), ať soubor neroste.
+            val cutoff = System.currentTimeMillis() - KEEP_DELETED
             val deleted = JSONObject()
             for (src in listOf(a, b)) {
                 val d = src.optJSONObject("deleted") ?: continue
-                d.keys().forEach { k -> deleted.put(k, maxOf(deleted.optLong(k, 0), d.optLong(k, 0))) }
+                d.keys().forEach { k ->
+                    val at = d.optLong(k, 0)
+                    if (at >= cutoff) deleted.put(k, maxOf(deleted.optLong(k, 0), at))
+                }
             }
             fun mergeMap(name: String, stamp: (JSONObject) -> Long): JSONObject {
                 val out = JSONObject()

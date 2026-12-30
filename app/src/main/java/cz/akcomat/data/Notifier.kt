@@ -61,8 +61,8 @@ object Notifier {
 
 class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        val repo = Repository(applicationContext)
         if (AppDb.get(applicationContext).watches().snapshot().isEmpty()) return Result.success()
+        val repo = Repository(applicationContext)
         repo.refresh { _, _ -> }
         Notifier.notifyDeals(applicationContext, repo.newWatchedDeals())
         return Result.success()

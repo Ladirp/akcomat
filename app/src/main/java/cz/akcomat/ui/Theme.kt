@@ -24,7 +24,6 @@ val Barlow = FontFamily(
     Font(R.font.barlow_bold, FontWeight.Bold),
 )
 val BarlowCondensed = FontFamily(
-    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
     Font(R.font.barlow_condensed_bold, FontWeight.Bold),
 )
 

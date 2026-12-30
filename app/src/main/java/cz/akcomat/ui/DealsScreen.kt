@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
@@ -45,6 +46,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -57,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.akcomat.data.Deal
+import cz.akcomat.data.Verdict
 import cz.akcomat.data.kc
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -76,7 +80,7 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
     val last by vm.lastRefresh.collectAsStateWithLifecycle()
     val loc by vm.localityName.collectAsStateWithLifecycle()
     val hint by vm.searchHint.collectAsStateWithLifecycle()
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ctx = LocalContext.current
     var detail by remember { mutableStateOf<Deal?>(null) }
     val cs = MaterialTheme.colorScheme
 
@@ -165,34 +169,10 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
             }
         }
         r.error?.let { err ->
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CardShape).background(cs.errorContainer).padding(14.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(Icons.Filled.Warning, null, tint = cs.onErrorContainer, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Některé akce se nepodařilo stáhnout", style = MaterialTheme.typography.labelLarge, color = cs.onErrorContainer)
-                        Text(err, style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
-                        androidx.compose.material3.TextButton(onClick = { shareBlackBox(ctx) }) { Text("Poslat záznam černé skříňky") }
-                    }
-                }
-            }
+            item { ErrorBanner("Některé akce se nepodařilo stáhnout", err) { shareBlackBox(ctx) } }
         }
         if (hint.kupiMissing && !r.running) item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CardShape).background(cs.errorContainer).padding(14.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Icon(Icons.Filled.Warning, null, tint = cs.onErrorContainer, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("Akce Lidlu, Kauflandu a Penny se nepodařilo načíst. Zkus obnovit; když to nepomůže, pošli záznam.",
-                        style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
-                    androidx.compose.material3.TextButton(onClick = { shareBlackBox(ctx) }) { Text("Poslat záznam černé skříňky") }
-                }
-            }
+            ErrorBanner(null, "Akce Lidlu, Kauflandu a Penny se nepodařilo načíst. Zkus obnovit; když to nepomůže, pošli záznam.") { shareBlackBox(ctx) }
         }
         item { ResultsBar(deals.size, f, vm) }
         if (deals.isEmpty()) {
@@ -201,13 +181,13 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
                 if (f.query.isNotBlank() && hint.hiddenCount > 0) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     EmptyState(Icons.Filled.Search, "„${f.query}“ je v akci jinde",
                         "Ve vybraných obchodech teď není, ale ${hint.hiddenCount}× ho najdeš v: ${hint.hiddenShops.joinToString(", ")}.")
-                    androidx.compose.material3.Button(onClick = { vm.showAllShops() }) { Text("Ukázat všechny obchody") }
-                    androidx.compose.material3.TextButton(onClick = { vm.watchKeyword(f.query) }) { Text("Hlídat „${f.query}“ ve vybraných obchodech") }
+                    Button(onClick = { vm.showAllShops() }) { Text("Ukázat všechny obchody") }
+                    TextButton(onClick = { vm.watchKeyword(f.query) }) { Text("Hlídat „${f.query}“ ve vybraných obchodech") }
                 }
                 else if (f.query.isNotBlank()) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     EmptyState(Icons.Filled.Search, "„${f.query}“ teď v akci není",
                         "Hledám jen v aktuálních akcích. Zapni hlídání a dám vědět, až bude ve slevě.")
-                    androidx.compose.material3.Button(onClick = { vm.watchKeyword(f.query) }) { Text("Hlídat „${f.query}“") }
+                    Button(onClick = { vm.watchKeyword(f.query) }) { Text("Hlídat „${f.query}“") }
                 }
                 else if (f.onlyHabits || f.onlyWatched || f.category != null)
                     EmptyState(Icons.Filled.Search, "Nic nenalezeno", "Zkus zrušit některý filtr.")
@@ -221,6 +201,24 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
         }
     }
     detail?.let { DealDetailSheet(vm, it) { detail = null } }
+}
+
+/** Červená karta s chybou a tlačítkem pro odeslání černé skříňky. */
+@Composable
+private fun ErrorBanner(title: String?, text: String, onSend: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CardShape).background(cs.errorContainer).padding(14.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(Icons.Filled.Warning, null, tint = cs.onErrorContainer, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = cs.onErrorContainer)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
+            TextButton(onClick = onSend) { Text("Poslat záznam černé skříňky") }
+        }
+    }
 }
 
 @Composable
@@ -261,7 +259,7 @@ private fun chipColors() = FilterChipDefaults.filterChipColors(
 @Composable
 fun DealCard(d: DealUi, vm: MainViewModel, onOpen: () -> Unit, onAdd: () -> Unit) {
     val deal = d.deal
-    var verdict by remember(deal.id) { mutableStateOf<cz.akcomat.data.Verdict?>(null) }
+    var verdict by remember(deal.id) { mutableStateOf<Verdict?>(null) }
     LaunchedEffect(deal.id) { verdict = vm.cardVerdict(deal) }
     val cs = MaterialTheme.colorScheme
     val x = LocalExtra.current
@@ -301,14 +299,12 @@ fun DealCard(d: DealUi, vm: MainViewModel, onOpen: () -> Unit, onAdd: () -> Unit
                 Text(kc(it), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
             }
             Spacer(Modifier.height(2.dp))
-            run {
-                if (d.inBasket) {
-                    FilledTonalIconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Check, "V košíku – přidat další kus", Modifier.size(20.dp)) }
-                } else {
-                    FilledIconButton(onClick = onAdd, modifier = Modifier.size(36.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = cs.primary, contentColor = cs.onPrimary)) {
-                        Icon(Icons.Filled.Add, "Do košíku", Modifier.size(20.dp))
-                    }
+            if (d.inBasket) {
+                FilledTonalIconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Check, "V košíku – přidat další kus", Modifier.size(20.dp)) }
+            } else {
+                FilledIconButton(onClick = onAdd, modifier = Modifier.size(36.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = cs.primary, contentColor = cs.onPrimary)) {
+                    Icon(Icons.Filled.Add, "Do košíku", Modifier.size(20.dp))
                 }
             }
         }

@@ -3,7 +3,7 @@ package cz.akcomat.ui
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -41,7 +41,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                         }
                     }, label = { Text("Košík") })
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
-                    icon = { Icon(Icons.Filled.List, null) }, label = { Text("Přehled") })
+                    icon = { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Přehled") })
             }
         }
     ) { pad ->

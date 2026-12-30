@@ -8,17 +8,21 @@ import cz.akcomat.data.Deal
 import cz.akcomat.data.Habit
 import cz.akcomat.data.Locality
 import cz.akcomat.data.Notifier
-import kotlinx.coroutines.sync.withPermit
 import cz.akcomat.data.Repository
 import cz.akcomat.data.Verdict
+import cz.akcomat.data.Watch
 import cz.akcomat.data.normalize
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 enum class Sort(val label: String) { DISCOUNT("největší sleva"), PRICE("nejnižší cena"), NAME("abecedně"), ENDING("brzy končí") }
 
@@ -74,34 +78,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val localityName: StateFlow<String> = repo.localityName.map { it ?: Locality.MOHELNICE.name }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Locality.MOHELNICE.name)
 
-    val watches: StateFlow<List<cz.akcomat.data.Watch>> = repo.watches.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val watches: StateFlow<List<Watch>> = repo.watches.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val base = combine(allDeals, filters, habits, basket) { all, f, hab, bas -> Quad(all, f, hab, bas) }
+    /** Akce s předem připraveným názvem pro hledání (normalizace je drahá, ať se nedělá při každém písmenu). */
+    private val indexed: StateFlow<List<Indexed>> = allDeals
+        .map { list -> list.map { Indexed(it, normalize(it.name), normalize(it.note)) } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val deals: StateFlow<List<DealUi>> = combine(base, watches) { q, w ->
-        val all = q.a; val f = q.b; val hab = q.c; val bas = q.d
+    val deals: StateFlow<List<DealUi>> = combine(indexed, filters, habits, basket, watches) { all, f, hab, bas, w ->
         val habitKeys = hab.map { it.groupKey }.toSet()
         val habitNames = hab.filter { it.groupKey.startsWith("name-") }.map { it.groupKey.removePrefix("name-") }.filter { it.length >= 3 }
         val basketIds = bas.mapNotNull { it.dealId }.toSet()
-        fun shopOk(s: String) = s in f.shops || (f.otherShops && s !in MAIN_SHOPS)
+        val watchKeys = w.filter { !it.keyword }.map { it.key }.toSet()
+        val watchWords = w.filter { it.keyword }.map { it.key.removePrefix("kw-") }
         val now = System.currentTimeMillis()
-        val visible = all.filter { d -> shopOk(d.shop) && (d.validTo == null || d.validTo >= now) }
-        val byGroup = visible.groupBy { it.groupId }
+        val visible = all.filter { (d) -> shopOk(d.shop, f) && d.isLive(now) }
+        val byGroup = visible.groupBy { it.deal.groupId }
         val q = normalize(f.query)
         visible.asSequence()
-            .filter { f.category == null || it.category == f.category }
-            .filter { q.isBlank() || normalize(it.name).contains(q) || normalize(it.note).contains(q) }
-            .map { d ->
-                val n = normalize(d.name)
-                val habit = d.groupId in habitKeys || habitNames.any { n.contains(it) }
+            .filter { f.category == null || it.deal.category == f.category }
+            .filter { q.isBlank() || it.matches(q) }
+            .map { (d, n) ->
                 val group = byGroup[d.groupId].orEmpty()
                 DealUi(
                     deal = d,
-                    habit = habit,
-                    cheapest = group.size > 1 && d.price <= group.minOf { it.price },
-                    others = group.map { it.shop }.distinct().count { it != d.shop },
+                    habit = d.groupId in habitKeys || habitNames.any { n.contains(it) },
+                    cheapest = group.size > 1 && group.all { d.price <= it.deal.price },
+                    others = group.map { it.deal.shop }.distinct().count { it != d.shop },
                     inBasket = d.id in basketIds,
-                    watched = w.any { Repository.matchesWatch(it, d) },
+                    watched = d.groupId in watchKeys || watchWords.any { n.contains(it) },
                 )
             }
             .filter { !f.onlyHabits || it.habit }
@@ -117,7 +123,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
             .toList()
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val syncStatus = repo.sync.status
     val syncRepo = repo.sync.repo
@@ -135,37 +141,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun watchKeyword(w: String) = viewModelScope.launch { repo.watchKeyword(w) }
     fun unwatch(key: String) = viewModelScope.launch { repo.unwatch(key) }
 
-    private val verdictLimit = kotlinx.coroutines.sync.Semaphore(3)
-    private val verdicts = java.util.concurrent.ConcurrentHashMap<String, Verdict>()
+    private val verdictLimit = Semaphore(3)
 
-    /** Verdikt pro kartu v seznamu (omezeně paralelně, s pamětí). */
+    /** Verdikt pro kartu v seznamu (nejvýš 3 stahování historie cen najednou). */
     suspend fun cardVerdict(d: Deal): Verdict? {
         if (d.productId == null) return null
-        verdicts[d.id]?.let { return it }
-        return verdictLimit.withPermit { runCatching { repo.verdict(d) }.getOrNull() }?.also { verdicts[d.id] = it }
+        return verdictLimit.withPermit { runCatching { repo.verdict(d) }.getOrNull() }
     }
 
-    val searchHint: StateFlow<SearchHint> = combine(allDeals, filters) { all, f ->
+    val searchHint: StateFlow<SearchHint> = combine(indexed, filters) { all, f ->
         val now = System.currentTimeMillis()
         val q = normalize(f.query)
-        val live = all.filter { it.validTo == null || it.validTo >= now }
-        val hidden = if (q.isBlank()) emptyList() else live.filter { d ->
-            (normalize(d.name).contains(q) || normalize(d.note).contains(q)) &&
-                !((d.shop in f.shops || (f.otherShops && d.shop !in MAIN_SHOPS)) && (f.category == null || d.category == f.category))
-        }
+        val live = all.filter { it.deal.isLive(now) }
+        val hidden = if (q.isBlank()) emptyList() else live.filter {
+            it.matches(q) && !(shopOk(it.deal.shop, f) && (f.category == null || it.deal.category == f.category))
+        }.map { it.deal }
         SearchHint(
             hiddenCount = hidden.size,
             hiddenShops = hidden.map { it.shop.removeSuffix(" Market") }.distinct().take(4),
-            kupiMissing = all.isNotEmpty() && live.none { it.id.startsWith("kupi|") },
+            kupiMissing = all.isNotEmpty() && live.none { it.deal.id.startsWith("kupi|") },
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, SearchHint(0, emptyList(), false))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, SearchHint(0, emptyList(), false))
 
     /** Zruší filtry obchodů a kategorií, ať je vidět vše, co odpovídá hledání. */
     fun showAllShops() { filters.value = filters.value.copy(shops = MAIN_SHOPS, otherShops = true, category = null, onlyHabits = false, onlyWatched = false) }
 
     init {
         Notifier.schedule(app)
-        repo.sync.onForeground()
         viewModelScope.launch {
             val stale = System.currentTimeMillis() - repo.lastRefreshMs() > 6 * 3600_000L
             if (!repo.hasDeals() || stale) doRefresh()
@@ -197,4 +199,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setLocality(l: Locality) = viewModelScope.launch { repo.setLocality(l); doRefresh() }
 }
 
-private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+private data class Indexed(val deal: Deal, val name: String, val note: String) {
+    fun matches(q: String) = name.contains(q) || note.contains(q)
+}
+
+private fun Deal.isLive(now: Long) = validTo == null || validTo >= now
+
+private fun shopOk(shop: String, f: Filters) = shop in f.shops || (f.otherShops && shop !in MAIN_SHOPS)
