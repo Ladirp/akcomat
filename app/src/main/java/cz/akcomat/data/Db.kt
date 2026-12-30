@@ -56,7 +56,25 @@ data class BasketItem(
     val qty: Int = 1,
     val checked: Boolean = false,
     val addedAt: Long = System.currentTimeMillis(),
+    /** Kdy se položka naposledy změnila – podle toho se slučují změny z více telefonů. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val updatedAt: Long = System.currentTimeMillis(),
 )
+
+/** Smazaná položka košíku/historie – aby se smazání přeneslo i do druhého telefonu. */
+@Entity(tableName = "tombstones")
+data class Tombstone(@PrimaryKey val uid: String, val at: Long = System.currentTimeMillis())
+
+@Dao
+interface TombstoneDao {
+    @Query("SELECT * FROM tombstones")
+    suspend fun all(): List<Tombstone>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(t: List<Tombstone>)
+
+    @Query("DELETE FROM tombstones WHERE at < :before")
+    suspend fun prune(before: Long)
+}
 
 /** Záznam o nákupu – z toho se aplikace učí, co a jak často se kupuje. */
 @Entity(tableName = "purchases", indices = [Index("groupKey")])
@@ -232,8 +250,8 @@ interface MetaDao {
 }
 
 @Database(
-    entities = [Deal::class, BasketItem::class, Purchase::class, Meta::class, Watch::class, Notified::class, StatsRow::class],
-    version = 3, exportSchema = false
+    entities = [Deal::class, BasketItem::class, Purchase::class, Meta::class, Watch::class, Notified::class, StatsRow::class, Tombstone::class],
+    version = 4, exportSchema = false
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun deals(): DealDao
@@ -242,11 +260,21 @@ abstract class AppDb : RoomDatabase() {
     abstract fun meta(): MetaDao
     abstract fun watches(): WatchDao
     abstract fun stats(): StatsDao
+    abstract fun tombstones(): TombstoneDao
 
     companion object {
+        /** ver.0.11: synchronizace přes GitHub – košík zůstane zachovaný. */
+        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `basket` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `tombstones` (`uid` TEXT NOT NULL, `at` INTEGER NOT NULL, PRIMARY KEY(`uid`))")
+            }
+        }
+
         @Volatile private var inst: AppDb? = null
         fun get(ctx: Context): AppDb = inst ?: synchronized(this) {
             inst ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "akcomat.db")
+                .addMigrations(MIGRATION_3_4)
                 .fallbackToDestructiveMigration()
                 .build().also { inst = it }
         }

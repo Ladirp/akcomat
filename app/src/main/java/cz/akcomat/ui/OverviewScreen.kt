@@ -78,7 +78,7 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
     var checkMsg by remember { mutableStateOf<String?>(null) }
     var update by remember { mutableStateOf<Updater.Info?>(null) }
     val scope = rememberCoroutineScope()
-    val household by vm.householdId.collectAsStateWithLifecycle()
+    val household by vm.syncRepo.collectAsStateWithLifecycle()
     var leaveDialog by remember { mutableStateOf(false) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -105,7 +105,7 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
                 SettingRow(Icons.Filled.LocationOn, "Lokalita pro akce", loc) { locDialog = true }
                 if (household != null) {
                     HorizontalDivider(Modifier.padding(start = 60.dp), color = cs.outlineVariant)
-                    SettingRow(Icons.Filled.Person, "Společný košík", "Jsi připojen/a · klepnutím opustíš") { leaveDialog = true }
+                    SettingRow(Icons.Filled.Person, "Společný košík", "Propojeno s $household · klepnutím odpojíš") { leaveDialog = true }
                 }
                 HorizontalDivider(Modifier.padding(start = 60.dp), color = cs.outlineVariant)
                 SettingRow(Icons.Filled.Send, "Pozvat", "Poslat aplikaci dalšímu členovi domácnosti") {
@@ -133,9 +133,9 @@ fun OverviewScreen(vm: MainViewModel, modifier: Modifier) {
     if (locDialog) LocalityDialog(vm) { locDialog = false }
     if (leaveDialog) AlertDialog(
         onDismissRequest = { leaveDialog = false },
-        title = { Text("Opustit společný košík?") },
-        text = { Text("Košík a historie ti zůstanou v telefonu, ale přestanou se synchronizovat s ostatními.") },
-        confirmButton = { TextButton(onClick = { vm.leaveHousehold(); leaveDialog = false }) { Text("Opustit") } },
+        title = { Text("Odpojit společný košík?") },
+        text = { Text("Košík a historie ti zůstanou v telefonu, ale přestanou se synchronizovat. Token se z telefonu smaže.") },
+        confirmButton = { TextButton(onClick = { vm.leaveSync(); leaveDialog = false }) { Text("Odpojit") } },
         dismissButton = { TextButton(onClick = { leaveDialog = false }) { Text("Zrušit") } }
     )
 }

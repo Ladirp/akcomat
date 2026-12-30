@@ -21,7 +21,7 @@ data class Habit(
 
 class Repository(private val ctx: Context) {
     private val db = AppDb.get(ctx)
-    val sync = HouseholdSync(ctx.applicationContext, db)
+    val sync = GitSync.get(ctx)
     private val kupi = KupiClient()
     private val rohlik = RohlikClient()
     private val statsCache = ConcurrentHashMap<String, PriceStats>()
@@ -124,22 +124,26 @@ class Repository(private val ctx: Context) {
 
     suspend fun addToBasket(d: Deal) {
         val existing = db.basket().byDeal(d.id)
-        val item = existing?.copy(qty = existing.qty + 1, checked = false)
+        val item = existing?.copy(qty = existing.qty + 1, checked = false, updatedAt = System.currentTimeMillis())
             ?: BasketItem(dealId = d.id, groupKey = d.groupId, name = d.name, amount = d.amount, shop = d.shop, price = d.price,
                 validTo = d.validTo, originalPrice = d.originalPrice)
         db.basket().insert(item)
-        sync.put(item)
+        sync.changed()
     }
 
     suspend fun addManual(name: String, shop: String) {
         if (name.isBlank()) return
         val item = BasketItem(dealId = null, groupKey = "name-" + normalize(name), name = name.trim(), amount = "", shop = shop, price = null, validTo = null)
         db.basket().insert(item)
-        sync.put(item)
+        sync.changed()
     }
 
-    suspend fun updateItem(i: BasketItem) { db.basket().update(i); sync.put(i) }
-    suspend fun deleteItem(i: BasketItem) { db.basket().delete(i.uid); sync.remove(i.uid) }
+    suspend fun updateItem(i: BasketItem) { db.basket().update(i.copy(updatedAt = System.currentTimeMillis())); sync.changed() }
+    suspend fun deleteItem(i: BasketItem) {
+        db.basket().delete(i.uid)
+        db.tombstones().put(listOf(Tombstone(i.uid)))
+        sync.changed()
+    }
 
     /** Odškrtnuté položky se zapíšou do historie nákupů a z košíku zmizí. Vrací počet. */
     suspend fun finishShopping(): Int {
@@ -149,11 +153,16 @@ class Repository(private val ctx: Context) {
         val list = done.map { Purchase(groupKey = it.groupKey, name = it.name, shop = it.shop, price = it.price, qty = it.qty, date = now) }
         db.purchases().insertAll(list)
         db.basket().deleteChecked()
-        sync.putPurchases(list, done.map { it.uid })
+        db.tombstones().put(done.map { Tombstone(it.uid) })
+        sync.changed()
         return done.size
     }
 
-    suspend fun deletePurchase(p: Purchase) { db.purchases().delete(p.uid); sync.removePurchase(p.uid) }
+    suspend fun deletePurchase(p: Purchase) {
+        db.purchases().delete(p.uid)
+        db.tombstones().put(listOf(Tombstone(p.uid)))
+        sync.changed()
+    }
 
     companion object {
         fun matchesWatch(w: Watch, d: Deal): Boolean =
