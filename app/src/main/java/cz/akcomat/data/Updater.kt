@@ -96,7 +96,7 @@ object Updater {
     }
 
     fun inviteText(): String = """
-        Ahoj, zkus aplikaci Akcomat – akce z letáků Lidl, Kaufland, Penny a Rohlík na jednom místě, s hodnocením, jestli je sleva opravdu výhodná, a s nákupním seznamem.
+        Ahoj, zkus aplikaci Akcomat – akce z letáků Lidl, Kaufland, Penny, Hyper Albert a Rohlík na jednom místě, s hodnocením, jestli je sleva opravdu výhodná, a s nákupním seznamem.
 
         Stáhni si ji tady: $apkLink
 

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.akcomat.data.shopLabel
 import cz.akcomat.data.BasketItem
 import cz.akcomat.data.kc
 
@@ -120,7 +121,7 @@ fun BasketScreen(vm: MainViewModel, modifier: Modifier) {
                     )
                     if (newName.isNotBlank()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf(ANYWHERE) + MAIN_SHOPS.toList()) { s ->
-                            FilterChip(selected = newShop == s, onClick = { newShop = s }, label = { Text(s.removeSuffix(" Market")) },
+                            FilterChip(selected = newShop == s, onClick = { newShop = s }, label = { Text(shopLabel(s)) },
                                 shape = RoundedCornerShape(50),
                                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cs.primaryContainer))
                         }
@@ -156,7 +157,7 @@ private fun ShopSection(shop: String, list: List<BasketItem>, vm: MainViewModel)
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(if (shop == ANYWHERE) cs.outline else shopColor(shop)))
             Spacer(Modifier.width(8.dp))
-            Text(shop.removeSuffix(" Market"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(shopLabel(shop), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
                 if (sub > 0) Text(kc(Math.round(sub * 10) / 10.0), fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 if (save >= 1) Text("ušetříš ${kc(Math.round(save * 10) / 10.0)}", style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.saving)

@@ -36,7 +36,7 @@ object Notifier {
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val best = deals.groupBy { it.groupId }.map { (_, l) -> l.minBy { it.price } }.sortedByDescending { it.discountPct ?: 0 }
-        val lines = best.take(6).map { "${it.name} – ${kc(it.price)} (${it.shop.removeSuffix(" Market")})" }
+        val lines = best.take(6).map { "${it.name} – ${kc(it.price)} (${shopLabel(it.shop)})" }
         val title = if (best.size == 1) "Hlídané v akci: ${best[0].name}" else "Hlídané v akci: ${best.size} výrobků"
         val style = NotificationCompat.InboxStyle().also { s -> lines.forEach { s.addLine(it) } }
         val n = NotificationCompat.Builder(ctx, CHANNEL)

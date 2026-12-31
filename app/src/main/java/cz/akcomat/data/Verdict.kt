@@ -9,6 +9,12 @@ data class Verdict(val level: Level, val title: String, val lines: List<String>,
 
 fun kc(v: Double): String = if (v % 1.0 == 0.0) "${v.toInt()} Kč" else "%.2f Kč".format(v).replace('.', ',')
 
+/** Krátký název obchodu pro štítky a filtry. */
+fun shopLabel(shop: String): String = when (shop) {
+    Repository.ALBERT -> "Albert Hyper"
+    else -> shop.removeSuffix(" Market")
+}
+
 /** „poslední měsíc“, „3 měsíce“, „5 měsíců“ podle počtu dní historie. */
 fun periodText(days: Int): String {
     val m = Math.round(days / 30.0).toInt()

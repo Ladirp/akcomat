@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import cz.akcomat.data.shopLabel
 
 val CardShape = RoundedCornerShape(18.dp)
 
@@ -50,7 +51,7 @@ fun ShopBadge(shop: String, modifier: Modifier = Modifier) {
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(c))
         Spacer(Modifier.width(5.dp))
-        Text(shop.removeSuffix(" Market"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+        Text(shopLabel(shop), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface)
     }
 }

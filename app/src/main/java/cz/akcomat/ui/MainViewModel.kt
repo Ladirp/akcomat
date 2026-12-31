@@ -3,6 +3,7 @@ package cz.akcomat.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import cz.akcomat.data.shopLabel
 import cz.akcomat.data.BasketItem
 import cz.akcomat.data.Deal
 import cz.akcomat.data.Habit
@@ -49,7 +50,7 @@ data class Filters(
     val sort: Sort = Sort.DISCOUNT,
 )
 
-val MAIN_SHOPS = setOf("Lidl", "Kaufland", "Penny Market", "Rohlík")
+val MAIN_SHOPS = setOf("Lidl", "Kaufland", "Penny Market", Repository.ALBERT, "Rohlík")
 
 /** Proč hledání nic nenašlo: kolik shod je schovaných filtrem a kde. */
 data class SearchHint(val hiddenCount: Int, val hiddenShops: List<String>, val kupiMissing: Boolean)
@@ -158,7 +159,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.map { it.deal }
         SearchHint(
             hiddenCount = hidden.size,
-            hiddenShops = hidden.map { it.shop.removeSuffix(" Market") }.distinct().take(4),
+            hiddenShops = hidden.map { shopLabel(it.shop) }.distinct().take(4),
             kupiMissing = all.isNotEmpty() && live.none { it.deal.id.startsWith("kupi|") },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, SearchHint(0, emptyList(), false))

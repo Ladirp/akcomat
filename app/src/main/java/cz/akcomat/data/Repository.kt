@@ -58,7 +58,14 @@ class Repository(ctx: Context) {
         val errors = ArrayList<String>()
         val loc = locality()
         BlackBox.log("OBNOVA", "Start, lokalita ${loc.name} (${loc.localityId}/${loc.subLocalityId})")
-        val k = runCatching { kupi.fetchAll(loc, progress) }
+        val extra = albertLocality(loc)
+        val k = runCatching {
+            val main = kupi.fetchAll(loc) { d, t -> progress(d, if (extra != null) t * 2 else t) }
+            val albert = extra?.let { fetchAlbert(it) { d, t -> progress(t + d, t * 2) } }.orEmpty()
+            // Hyper Albert má přednost před stejnou akcí z místní lokality.
+            val ids = albert.map { it.id }.toHashSet()
+            albert + main.filter { it.id !in ids }
+        }
         k.exceptionOrNull()?.let { BlackBox.error("OBNOVA", "Stažení z Kupi.cz selhalo", it) }
         BlackBox.log("OBNOVA", "Kupi.cz: ${k.getOrNull()?.size ?: 0} akcí")
         k.getOrNull()?.takeIf { it.isNotEmpty() }?.let { db.deals().replaceSource("kupi|", it) }
@@ -71,6 +78,30 @@ class Repository(ctx: Context) {
             db.meta().put(Meta("lastRefresh", System.currentTimeMillis().toString()))
         }
         return errors.takeIf { it.isNotEmpty() }?.joinToString("\n")
+    }
+
+    /** Lokalita pro Hyper Albert (Šumperk); null když je hlavní lokalita přímo Šumperk. */
+    private suspend fun albertLocality(main: Locality): Locality? {
+        if (normalize(main.name).startsWith(normalize(ALBERT_TOWN))) return null
+        val m = db.meta()
+        m.get("albertLoc")?.split('|')?.takeIf { it.size == 3 }?.let { return Locality(it[0], it[1], it[2]) }
+        val found = kupi.searchLocality(ALBERT_TOWN).firstOrNull { normalize(it.name).startsWith(normalize(ALBERT_TOWN)) }
+        if (found == null) { BlackBox.log("ALBERT", "Lokalitu $ALBERT_TOWN se nepodařilo najít"); return null }
+        m.put(Meta("albertLoc", "${found.name}|${found.localityId}|${found.subLocalityId}"))
+        BlackBox.log("ALBERT", "Lokalita ${found.name} (${found.localityId}/${found.subLocalityId})")
+        return found
+    }
+
+    /** Akce Albert Hypermarket z letáku pro Šumperk (z ostatních obchodů tam se nebere nic). */
+    private suspend fun fetchAlbert(loc: Locality, progress: (Int, Int) -> Unit): List<Deal> {
+        val all = runCatching { kupi.fetchAll(loc, progress) }
+            .onFailure { BlackBox.error("ALBERT", "Stažení akcí pro ${loc.name} selhalo", it) }.getOrDefault(emptyList())
+        val alberts = all.filter { normalize(it.shop).startsWith("albert") }
+        BlackBox.log("ALBERT", "Obchody v ${loc.name}: " + all.map { it.shop }.distinct().joinToString())
+        // Když Kupi rozlišuje hypermarket a supermarket, bereme jen hypermarket.
+        val hyper = alberts.filter { normalize(it.shop).contains("hyper") }.ifEmpty { alberts }
+        BlackBox.log("ALBERT", "Hyper Albert ${loc.name}: ${hyper.size} akcí")
+        return hyper.map { it.copy(shop = ALBERT, note = listOf(it.note, ALBERT_TOWN).filter { n -> n.isNotBlank() }.joinToString(" · ")) }
     }
 
     suspend fun othersInGroup(d: Deal): List<Deal> = db.deals().byGroup(d.groupId).filter { it.id != d.id }
@@ -160,6 +191,9 @@ class Repository(ctx: Context) {
     }
 
     companion object {
+        const val ALBERT = "Albert Hypermarket"
+        const val ALBERT_TOWN = "Šumperk"
+
         fun matchesWatch(w: Watch, d: Deal): Boolean =
             if (w.keyword) normalize(d.name).contains(w.key.removePrefix("kw-")) else d.groupId == w.key
 

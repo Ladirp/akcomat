@@ -1,6 +1,6 @@
 # Akcomat
 
-Android aplikace na akce z letáků: **Lidl, Kaufland, Penny** (přes Kupi.cz) a **Rohlík** na jednom místě.
+Android aplikace na akce z letáků: **Lidl, Kaufland, Penny, Hyper Albert Šumperk** (přes Kupi.cz) a **Rohlík** na jednom místě.
 
 - akce pro zvolenou lokalitu (výchozí Mohelnice), filtrování podle obchodu, kategorie a hledání,
 - u každé akce hodnocení **„Je to opravdu sleva?“** z historie cen (nejnižší a průměrná akční cena, běžná cena),

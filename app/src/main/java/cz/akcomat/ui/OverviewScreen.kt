@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import cz.akcomat.data.shopLabel
 import cz.akcomat.data.Notifier
 import cz.akcomat.data.Repository
 import androidx.compose.foundation.background
@@ -167,7 +168,7 @@ private fun WatchSection(vm: MainViewModel, deals: List<Deal>) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (w.keyword) "„${w.name}“" else w.name, style = MaterialTheme.typography.titleSmall)
-                    if (hit != null) Text("Teď v akci: ${hit.shop.removeSuffix(" Market")} ${kc(hit.price)}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.saving)
+                    if (hit != null) Text("Teď v akci: ${shopLabel(hit.shop)} ${kc(hit.price)}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.saving)
                     else Text("Zatím není v akci", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
                 TextButton(onClick = { vm.unwatch(w.key) }) { Text("Zrušit") }

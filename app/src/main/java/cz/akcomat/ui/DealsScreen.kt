@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.akcomat.data.shopLabel
 import cz.akcomat.data.Deal
 import cz.akcomat.data.Verdict
 import cz.akcomat.data.kc
@@ -122,7 +123,7 @@ fun DealsScreen(vm: MainViewModel, modifier: Modifier) {
                         FilterChip(
                             selected = sel,
                             onClick = { vm.setFilters(f.copy(shops = if (sel) f.shops - s else f.shops + s)) },
-                            label = { Text(s.removeSuffix(" Market")) },
+                            label = { Text(shopLabel(s)) },
                             leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(shopColor(s))) },
                             shape = RoundedCornerShape(50),
                             colors = chipColors(),
